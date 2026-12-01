@@ -59,8 +59,8 @@ def png_read(data):
         for x in range(w):
             v = line[x * ch:(x + 1) * ch] if depth == 8 else bytes([idx[x]])
             if ctype == 6: row.append(tuple(v))
-            elif ctype == 2: row.append((v[0], v[1], v[2], 255))
-            elif ctype == 0: row.append((v[0], v[0], v[0], 255))
+            elif ctype == 2: row.append((v[0], v[1], v[2], 0 if trns and tuple(trns[1:6:2]) == tuple(v) else 255))
+            elif ctype == 0: row.append((v[0], v[0], v[0], 0 if trns and trns[1] == v[0] else 255))   # tRNS: the one see-through shade
             elif ctype == 4: row.append((v[0], v[0], v[0], v[1]))
             else:
                 r, g, b_ = palette[v[0]]; row.append((r, g, b_, trns[v[0]] if trns and v[0] < len(trns) else 255))

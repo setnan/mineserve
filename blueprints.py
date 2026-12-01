@@ -84,6 +84,7 @@ def convert(name, below=None):
     parts = list(dict.fromkeys(extra + parts))
     st = {}
     fac = facing_of(parts)
+    hor = fac if fac in ("north", "south", "east", "west") else None      # blocks that only turn sideways
     half = "top" if "upside-down" in parts else "bottom"
 
     # Name without a base: " (Jungle Wood, Bottom)" = plank slab
@@ -117,7 +118,7 @@ def convert(name, below=None):
         if rest == "wood slab": return f"{w}_slab", {"type": "top" if "upper" in parts else "bottom"}
         if rest == "wood stairs": return f"{w}_stairs", {"facing": OPP.get(fac, "north"), "half": half}
         if rest == "fence": return f"{w}_fence", {}
-        if rest == "fence gate": return f"{w}_fence_gate", {"facing": fac or "north"}
+        if rest == "fence gate": return f"{w}_fence_gate", {"facing": hor or "north"}
         if rest == "leaves": return f"{w}_leaves", {"persistent": "true"}
         if rest == "door":
             upper = "upper" in parts
@@ -126,7 +127,7 @@ def convert(name, below=None):
                 s["hinge"] = "right" if "hinge right" in parts else "left"
                 if below and below[0] == f"{w}_door": s["facing"] = below[1].get("facing", "north")
             else:
-                s["facing"] = fac or "north"; s["open"] = "true" if "opened" in parts else "false"
+                s["facing"] = hor or "north"; s["open"] = "true" if "opened" in parts else "false"
             return f"{w}_door", s
         if rest == "sapling flower pot": return f"potted_{w}_sapling", {}
     if base.startswith("double ") and base.endswith(" slab"):
@@ -192,34 +193,35 @@ def convert(name, below=None):
         mm = re.search(r"(\w+) stage", " ".join(parts)); return "melon_stem", {"age": str(stages.index(mm.group(1)) if mm and mm.group(1) in stages else 0)}
     if base == "hay bale":
         mm = re.search(r"axis (x|y|z)", " ".join(parts)); return "hay_block", {"axis": mm.group(1) if mm else "y"}
-    if base == "pumpkin": return "carved_pumpkin", {"facing": fac or "south"}
-    if base == "torch": return ("torch", {}) if fac in (None, "up") else ("wall_torch", {"facing": fac})
+    if base == "pumpkin": return "carved_pumpkin", {"facing": hor or "south"}
+    if base == "torch": return ("torch", {}) if hor is None else ("wall_torch", {"facing": fac})
     if base == "redstone torch":
         lit = "false" if "off" in parts else "true"
-        return ("redstone_torch", {"lit": lit}) if fac in (None, "up") else ("redstone_wall_torch", {"facing": fac, "lit": lit})
+        return ("redstone_torch", {"lit": lit}) if hor is None else ("redstone_wall_torch", {"facing": fac, "lit": lit})
     if base == "redstone repeater block":
         mm = re.search(r"delay of (\d)", " ".join(parts))
-        return "repeater", {"facing": fac or "north", "delay": mm.group(1) if mm else "1", "powered": "true" if "on" in parts else "false"}
-    if base == "redstone comparator": return "comparator", {"facing": fac or "north"}
+        return "repeater", {"facing": hor or "north", "delay": mm.group(1) if mm else "1", "powered": "true" if "on" in parts else "false"}
+    if base == "redstone comparator": return "comparator", {"facing": hor or "north"}
+    face = {"up": "floor", "down": "ceiling"}.get(fac, "wall")           # a button or lever on the floor or under the roof
     if base in ("stone button", "wooden button"):
-        return ("stone_button" if base.startswith("stone") else "oak_button"), {"facing": fac or "north", "face": "wall"}
-    if base == "lever": return "lever", {"facing": fac or "north", "face": "wall", "powered": "true" if "active" in parts and "not active" not in parts else "false"}
-    if base == "ladder": return "ladder", {"facing": fac or "north"}
-    if base == "vines": return "vine", {(fac or "north"): "true"}
+        return ("stone_button" if base.startswith("stone") else "oak_button"), {"facing": hor or "north", "face": face}
+    if base == "lever": return "lever", {"facing": hor or "north", "face": face, "powered": "true" if "active" in parts and "not active" not in parts else "false"}
+    if base == "ladder": return "ladder", {"facing": hor or "north"}
+    if base == "vines": return "vine", {(fac if fac and fac != "down" else "north"): "true"}
     if base == "wooden trapdoor":
-        return "oak_trapdoor", {"facing": fac or "north", "open": "true" if "open" in parts else "false",
+        return "oak_trapdoor", {"facing": hor or "north", "open": "true" if "open" in parts else "false",
                                 "half": "top" if "top half" in parts else "bottom"}
     if base == "iron door":
         upper = "upper" in parts; s = {"half": "upper" if upper else "lower"}
         if upper:
             s["hinge"] = "right" if "hinge right" in parts else "left"
             if below and below[0] == "iron_door": s["facing"] = below[1].get("facing", "north")
-        else: s["facing"] = fac or "north"
+        else: s["facing"] = hor or "north"
         return "iron_door", s
-    if base in ("chest", "trapped chest"): return base.replace(" ", "_"), {"facing": fac or "north"}
-    if base in ("furnace", "burning furnace"): return "furnace", {"facing": fac or "north", "lit": "true" if base.startswith("burning") else "false"}
-    if base == "bed": return "red_bed", {"facing": fac or "north", "part": "head" if "head of the bed" in parts else "foot"}
-    if base == "hopper": return "hopper", {"facing": fac or "down", "enabled": "false" if "disabled" in parts else "true"}
+    if base in ("chest", "trapped chest"): return base.replace(" ", "_"), {"facing": hor or "north"}
+    if base in ("furnace", "burning furnace"): return "furnace", {"facing": hor or "north", "lit": "true" if base.startswith("burning") else "false"}
+    if base == "bed": return "red_bed", {"facing": hor or "north", "part": "head" if "head of the bed" in parts else "foot"}
+    if base == "hopper": return "hopper", {"facing": hor or "down", "enabled": "false" if "disabled" in parts else "true"}
     if base in ("piston", "sticky piston"): return base.replace(" ", "_"), {"facing": fac or "up", "extended": "true" if "extended" in parts and "not extended" not in parts else "false"}
     if base == "piston head": return "piston_head", {"facing": fac or "up"}
     if base == "anvil":
@@ -231,7 +233,7 @@ def convert(name, below=None):
                "north-northwest": 7, "north": 8, "north-northeast": 9, "northeast": 10, "east-northeast": 11, "east": 12,
                "east-southeast": 13, "southeast": 14, "south-southeast": 15}
         mm = re.search(r"block ([a-z-]+)", raw.lower()); return "oak_sign", {"rotation": str(rot.get(mm.group(1) if mm else "", 0))}
-    if base == "tripwire hook": return "tripwire_hook", {"facing": fac or "north"}
+    if base == "tripwire hook": return "tripwire_hook", {"facing": hor or "north"}
     if base == "cauldron":
         mm = re.search(r"(\d)/3", " ".join(parts)); return "water_cauldron", {"level": mm.group(1) if mm else "3"}
     if base in ("weighted pressure plate",): return "heavy_weighted_pressure_plate", {}

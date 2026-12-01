@@ -58,7 +58,7 @@ final class Builder {
 
     static final Pattern DOWN_WORDS = Pattern.compile("(?:undo|remove|take down|tear down|pull down|demolish|angre|fjern|riv|ta ned)(?: the| my| your| last| det| siste| mitt| ditt| this| that)* ?(?:build|building|house|bygg|bygget|bygningen|huset|hus)\\b(.*)");
 
-    static final String[] WOODS = {"OAK", "SPRUCE", "BIRCH", "JUNGLE", "ACACIA", "DARK_OAK", "MANGROVE", "CHERRY", "PALE_OAK"};
+    static final String[] WOODS = {"OAK", "SPRUCE", "BIRCH", "JUNGLE", "ACACIA", "DARK_OAK", "MANGROVE", "CHERRY", "PALE_OAK", "POPLAR"};
 
     /** A building job: a house going up (clear the plot, gather, place) or something coming down. One thing every 0.4 s. */
     final class Site {
@@ -338,7 +338,7 @@ final class Builder {
                 props = turn(props, turns);
                 if (up.endsWith("_BED")) { beds.add(key); continue; }
                 String bare = up.startsWith("STRIPPED_") ? up.substring(9) : up;
-                for (String wd : new String[] {"DARK_OAK", "PALE_OAK", "OAK", "SPRUCE", "BIRCH", "JUNGLE", "ACACIA", "MANGROVE", "CHERRY", "BAMBOO", "CRIMSON", "WARPED"}) if (bare.startsWith(wd + "_")) {
+                for (String wd : new String[] {"DARK_OAK", "PALE_OAK", "POPLAR", "OAK", "SPRUCE", "BIRCH", "JUNGLE", "ACACIA", "MANGROVE", "CHERRY", "BAMBOO", "CRIMSON", "WARPED"}) if (bare.startsWith(wd + "_")) {
                     String part = bare.substring(wd.length() + 1);
                     if (part.equals("STEM") || part.equals("HYPHAE") || part.equals("BLOCK") || part.equals("WOOD")) part = "LOG";
                     if (part.equals("LEAVES") || part.equals("SAPLING") || part.equals("PROPAGULE") || part.equals("ROOTS") || part.equals("MOSAIC")) break;
@@ -621,7 +621,7 @@ final class Builder {
     final Set<UUID> seeking = new HashSet<>();
 
     static final String[] TREE_BIOMES = {"forest", "birch_forest", "dark_forest", "flower_forest", "old_growth_birch_forest", "taiga", "old_growth_pine_taiga", "old_growth_spruce_taiga",
-            "snowy_taiga", "jungle", "sparse_jungle", "savanna", "cherry_grove", "windswept_forest", "grove", "swamp", "mangrove_swamp", "pale_garden", "wooded_badlands"};
+            "dappled_forest", "snowy_taiga", "jungle", "sparse_jungle", "savanna", "cherry_grove", "windswept_forest", "grove", "swamp", "mangrove_swamp", "pale_garden", "wooded_badlands"};
 
     static String xyz(Block b) { return b.getX() + " " + b.getY() + " " + b.getZ(); }
 

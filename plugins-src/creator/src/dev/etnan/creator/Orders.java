@@ -265,7 +265,7 @@ final class Orders {
                     if (Helper.empty(it)) continue;
                     int before = it.getAmount();
                     Map<Integer, ItemStack> rest;
-                    if (hm != null && core.myBarrel(id, hm.getWorld()) != null) { core.storage.putMine(id, List.of(it.clone())); rest = Map.of(); }
+                    if (hm != null && core.myBarrel(id, hm.getWorld()) != null) { core.storage.putMine(id, hm.getWorld(), List.of(it.clone())); rest = Map.of(); }
                     else {
                         rest = core.bag(id).addItem(it.clone());
                         for (Inventory to : Helper.stores(hm, Helper.HOME)) { if (rest.isEmpty()) break; rest = to.addItem(rest.values().iterator().next()); }
@@ -286,7 +286,7 @@ final class Orders {
             return true;
         }
         if (t.matches("(?:unload|empty your bag|empty the bag|tøm|tøm sekken)") && hm != null && core.myBarrel(id, hm.getWorld()) != null) {
-            int moved = core.storage.putMine(id, core.bag(id));
+            int moved = core.storage.putMine(id, hm.getWorld(), core.bag(id));
             core.dirty.add(id);
             tell.accept("I put " + moved + (moved == 1 ? " thing" : " things") + " from my bag in your own store in the magic barrel.");
             return true;
@@ -440,6 +440,7 @@ final class Orders {
         String clean = Helper.POLITE.matcher(text.replaceAll("[.!?\\s]+$", "").trim()).replaceAll("").trim();
         String t = clean.toLowerCase(Locale.ROOT);
         if (t.isEmpty()) { command(p, new String[] {"come"}); return; }
+        if (core.pour.order(p, t, said -> core.say(p, said))) return;
         if (core.builder.buildOrder(p.getUniqueId(), p, t, said -> core.say(p, said))) return;
         Matcher gf = Pattern.compile("(?:get|fetch|bring|grab|hent|ta med)(?: me| meg| us| oss)?(?: (?:some|the|noen|litt|all the|all))? (.+? (?:from|fra) .+)").matcher(t);
         if (gf.matches()) { command(p, ("fetch " + gf.group(1)).split(" ")); return; }

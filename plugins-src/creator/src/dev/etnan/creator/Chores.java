@@ -468,7 +468,7 @@ final class Chores {
                     break;
                 }
             if (Helper.empty(f.getSmelting()) && Helper.empty(f.getResult()) && core.storage != null) {   // raw ore from your own store in the magic barrel
-                ItemStack ore = core.storage.takeMine(id, m -> Helper.RAW_ORES.contains(m) && (term.isEmpty() || m.name().contains(term)), 64);
+                ItemStack ore = core.storage.takeMine(id, f.getLocation().getWorld(), m -> Helper.RAW_ORES.contains(m) && (term.isEmpty() || m.name().contains(term)), 64);
                 if (ore != null) { f.setSmelting(ore); put += ore.getAmount(); }
             }
             if (!Helper.empty(f.getSmelting()) && Helper.empty(f.getFuel())) {
@@ -482,7 +482,7 @@ final class Chores {
                     break;
                 }
                 if (noFuel && core.storage != null) {                       // from your own store in the magic barrel
-                    ItemStack one = core.storage.takeMine(id, m -> Helper.FUELS.contains(m) && m != Material.LAVA_BUCKET, 8);
+                    ItemStack one = core.storage.takeMine(id, f.getLocation().getWorld(), m -> Helper.FUELS.contains(m) && m != Material.LAVA_BUCKET, 8);
                     if (one != null) { f.setFuel(one); noFuel = false; }
                 }
             }

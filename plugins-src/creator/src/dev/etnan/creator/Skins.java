@@ -40,7 +40,9 @@ import org.bukkit.profile.PlayerTextures;
  * plugins/Creator/skins/<name>.json: "model" (slim|classic), "pack": true when the PNG is in the resource pack
  * (for helpers, via the profile skin patch), and "value"/"signature" when mineskin.org has signed it (for players).
  *
- * /skin <name> | reset | list    your own skin (remembered, put back on when you join)
+ * /skin <name> | reset | list    your own skin (remembered, put back on when you join). Every skin a helper can
+ *                                wear can be chosen: one that is not signed yet is signed first by the chat bridge
+ *                                (log line SKIN_SIGN <player>|<skin>), which then runs /skin for the player again
  * /sendpack                      (op/console) sends the current resource pack to everyone online, so a new
  *                                skin or item look shows up without a restart
  */
@@ -50,6 +52,7 @@ public final class Skins implements Listener {
     private final YamlConfiguration state;
     private String hash;
     private long stamp = -1;
+    private final java.util.Map<String, Long> asked = new java.util.HashMap<>();   // skin -> when signing was asked for
 
     Skins(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -195,20 +198,28 @@ public final class Skins implements Listener {
     // --- Commands --------------------------------------------------------------------------------------
 
     void register(Commands r) {
-        r.register("skin", "Your skin: /skin <name> | reset | list (skins are imported with \"ai skin <name>\")", new BasicCommand() {
+        r.register("skin", "Your skin: /skin <name> | reset | list (the same skins as /helper skin)", new BasicCommand() {
             @Override
             public void execute(CommandSourceStack src, String[] args) {
                 if (!(src.getExecutor() instanceof Player p)) { src.getSender().sendMessage("Run it as a player."); return; }
                 String a = args.length == 0 ? "list" : slug(String.join("_", args));
                 if (a.equals("list")) {
-                    p.sendMessage(Component.text("Skins: " + String.join(", ", names()) + ". New ones: save a PNG in skins/ on the server and write \"ai skin <name>\".", NamedTextColor.GOLD));
+                    p.sendMessage(Component.text("Skins: " + String.join(", ", names()) + ". /skin <name> puts one on, /skin reset gives you your own back.", NamedTextColor.GOLD));
                 } else if (a.equals("reset")) {
                     reset(p);
                     p.sendMessage(Component.text("Your normal skin is back.", NamedTextColor.GOLD));
                 } else if (apply(p, a)) {
                     p.sendMessage(Component.text("You now have the skin " + a + ". /skin reset gives you your own back.", NamedTextColor.GOLD));
-                } else {
-                    p.sendMessage(Component.text("The skin " + a + " is not ready for players yet: write \"ai skin " + a + "\" to import it.", NamedTextColor.RED));
+                } else if (info(a) == null) {
+                    p.sendMessage(Component.text("No skin called " + a + ". /skin list shows them, Tab completes the name.", NamedTextColor.RED));
+                } else {                                                    // in the pack, but Minecraft only shows a signed skin on a player
+                    Long was = asked.get(a);
+                    long now = System.currentTimeMillis();
+                    if (was == null || now - was > 60_000) {
+                        asked.put(a, now);
+                        plugin.getLogger().info("SKIN_SIGN " + p.getName() + "|" + a);
+                    }
+                    p.sendMessage(Component.text("Getting the skin " + a + " ready, it is on you in a few seconds.", NamedTextColor.GRAY));
                 }
             }
 

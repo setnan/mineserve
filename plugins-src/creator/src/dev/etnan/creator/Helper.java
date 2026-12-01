@@ -166,6 +166,9 @@ import org.bukkit.util.Vector;
  *                               Every step away from normal, either way, makes it stronger and faster (you too while
  *                               merged). At the smallest size monsters do not notice it, or you while merged
  * /helper attack                send it at the mob you are looking at (up to 48 blocks away)
+ * fill water here | fill lava here   look at a hole, a pool or a moat: it fills it up to the rim from its magic bucket,
+ *                               which never runs out once it has scooped water or lava (see Pour.java)
+ * empty the bucket              pours the magic bucket out, so it can be filled with the other
  * /helper join <player>         work together with that player's helper: the same vein, field, water or guard post
  * /helper craft <item> [n]      make it from what is in its bag, the chests here or at home, and your own inventory
  * /helper smelt [item]          load the furnaces here or at home from its bag (ores and raw food, or the item you
@@ -242,6 +245,7 @@ public final class Helper implements Listener {
     final AwayWork awayWork = new AwayWork(this);
     final Explorer explorer = new Explorer(this);
     final Builder builder = new Builder(this);
+    final Pour pour = new Pour(this);
     final Persona persona = new Persona(this);
     final Movement movement = new Movement(this);
     static final double DAMAGE = 20;       // per bite/hit: most monsters die in one or two
@@ -407,6 +411,7 @@ public final class Helper implements Listener {
         long farmSort;
         Location holdAt;                                   // where it was clicked on: it does not let itself be pushed or carried off from there
         LivingEntity sword;                                // a monster it cannot walk up to: it stays outside and reaches it with the sword
+        int stall;                                         // thinks in a row a monster was at its owner and it was not
         int boxed;                                         // seconds it has had no way to its owner
         final Map<UUID, Long> shun = new HashMap<>();      // monsters it can neither walk to nor reach, left alone for a while
         Object[] was;                                      // what it did before it was interrupted: stance, job, anchor, queue (for "continue")
@@ -603,6 +608,7 @@ public final class Helper implements Listener {
             set(b, Attribute.ATTACK_DAMAGE, DAMAGE);
             set(b, Attribute.MOVEMENT_SPEED, 0.38 * speed(p.getUniqueId()));
             set(b, Attribute.FOLLOW_RANGE, 48);
+            set(b, Attribute.WATER_MOVEMENT_EFFICIENCY, 1);     // it wades and swims as fast as it walks
             b.getPersistentDataContainer().set(key, PersistentDataType.STRING, owner);
         });
         Bukkit.getMobGoals().removeGoal((org.bukkit.entity.Creature) h.w, VanillaGoal.WATER_AVOIDING_RANDOM_STROLL);   // a calm temper: no wandering about,
@@ -772,7 +778,7 @@ public final class Helper implements Listener {
             return;
         }
         double far = dist2(w, p.getLocation());
-        if ((h.stance != Stance.FOLLOW || h.job != Job.NONE) && far > 64 * 64 && !builder.sites.containsKey(id)) {      // the owner left: drop everything
+        if ((h.stance != Stance.FOLLOW || h.job != Job.NONE) && far > 64 * 64 && !builder.sites.containsKey(id) && (!pour.jobs.containsKey(id) || far > 160 * 160)) {      // the owner left: drop everything
             boolean worked = h.job != Job.NONE;
             release(h);
             if (worked) say(p, "You went far away, so I stopped and came after you.");
@@ -816,7 +822,7 @@ public final class Helper implements Listener {
             if (n > 0) remark(p, h, "tidy", 0, "I tidied the chests at home: " + n + (n == 1 ? " thing" : " things") + " moved to where the rest of its kind is.");
         }
         if (h.stance == Stance.STAY) return;
-        if (!h.merged) fightStyle(p, h);
+        if (!h.merged) { fightStyle(p, h); aid(p, h); }
         if (flag(id, "pickup", true)) pickUp(p, h);
         if (flag(id, "torch", false) && tick % 20 == 0) torch(w);
         if (h.merged) {                                                   // the owner is the body now
@@ -825,7 +831,17 @@ public final class Helper implements Listener {
             if (h.job != Job.NONE) chores.work(p, h);
             return;
         }
-        if (h.job != Job.NONE) { chores.work(p, h); return; }
+        if (h.job != Job.NONE) {                                          // at work: monsters near its owner or itself come first
+            boolean fighting = w.getTarget() != null && !w.getTarget().isDead();
+            if (!fighting && h.farm == null) {
+                if (dist2(w, p.getLocation()) < 32 * 32) protect(id, h, p.getLocation());
+                if (w.getTarget() == null && h.foe == null) protect(id, h, w.getLocation());
+                fighting = w.getTarget() != null;
+            }
+            if (fighting) { swordReach(h); h.idle = null; h.look = null; return; }      // the job goes on when the monster is dead
+            chores.work(p, h);
+            return;
+        }
         if (h.farm != null && System.currentTimeMillis() - h.farmSort > 60_000 && h.anchor != null) {
             h.farmSort = System.currentTimeMillis();
             awayWork.sortFarm(id, h.anchor);
@@ -846,6 +862,27 @@ public final class Helper implements Listener {
         if (w.getTarget() != null) { h.idle = null; h.look = null; return; }
         if (ward == null && persona.habits(p, h)) return;
         walk(h, lead.getLocation(), d, 6, d > 14 * 14 ? 1.4 : 1.0);       // calm: it lets its owner get six blocks ahead, and walks, not runs, after them
+    }
+
+    /** A monster is at its owner and it does not get there (water, a fence, a ledge): after two seconds it stands
+     *  at its owner's side and strikes from there. */
+    void aid(Player p, H h) {
+        Wolf w = h.w;
+        UUID id = p.getUniqueId();
+        if (h.farm != null || h.stance == Stance.GUARD || p.getWorld() != w.getWorld() || p.isDead() || flag(id, "passive", false)) { h.stall = 0; return; }
+        LivingEntity near = null;
+        double bd = 7 * 7;
+        for (Entity e : p.getNearbyEntities(7, 4, 7)) if (foe(e) && e instanceof Mob m && m.getTarget() == p) {
+            double d = e.getLocation().distanceSquared(p.getLocation());
+            if (d < bd) { bd = d; near = m; }
+        }
+        if (near == null || dist2(w, near.getLocation()) <= 3.5 * 3.5) { h.stall = 0; return; }
+        if (++h.stall < 4) return;
+        h.stall = 0;
+        w.teleport(p.getLocation());
+        h.shun.remove(near.getUniqueId());
+        w.setTarget(near);
+        h.sword = near;                                                   // swordReach() strikes from where it stands
     }
 
     /** Walks towards a place when it is further away than {@code keep} blocks, and stops again when it is close. */
@@ -941,6 +978,7 @@ public final class Helper implements Listener {
             h.errand = null;
         }
         endGame(h);
+        pour.cancel(h);
         h.foe = null;
         if (h.ward != null) {
             Player t = Bukkit.getPlayer(h.ward);
@@ -1265,8 +1303,8 @@ public final class Helper implements Listener {
                 say(p, "I will take my bag" + (here.isEmpty() ? "" : " and the chests here") + " to your magic barrel at " + mb.getBlockX() + " " + mb.getBlockY() + " " + mb.getBlockZ() + ".");
                 return true;
             }
-            int moved = storage.putMine(id, bag(id));
-            for (Inventory inv : here) moved += storage.putMine(id, inv);
+            int moved = storage.putMine(id, p.getWorld(), bag(id));
+            for (Inventory inv : here) moved += storage.putMine(id, p.getWorld(), inv);
             if (moved == 0) {
                 if (!auto) say(p, "My bag is empty already, and there is no chest here with anything in it.");
                 return false;
@@ -1357,7 +1395,7 @@ public final class Helper implements Listener {
         Errand e = h.errand;
         Wolf w = h.w;
         if (p.getWorld() != e.at.getWorld()) {                            // its owner went to another world: what it carries goes back where it came from
-            if (e.mine && storage != null) storage.putMine(e.id, e.load);
+            if (e.mine && storage != null) storage.putMine(e.id, e.at.getWorld(), e.load);
             else for (ItemStack it : e.load) { Map<Integer, ItemStack> rest = Map.of(0, it); for (Inventory inv : e.from) { if (rest.isEmpty()) break; rest = inv.addItem(rest.values().iterator().next()); }
                 for (ItemStack r : rest.values()) e.at.getWorld().dropItemNaturally(e.at.clone().add(0.5, 1, 0.5), r); }
             e.load.clear();
@@ -1380,7 +1418,7 @@ public final class Helper implements Listener {
             lid(e.at, false);
             h.look = null;
             if (e.put && e.mine && storage != null) {                     // your own magic barrel
-                int moved = storage.putMine(e.id, bag(e.id)) + storage.putMine(e.id, e.load);
+                int moved = storage.putMine(e.id, e.at.getWorld(), bag(e.id)) + storage.putMine(e.id, e.at.getWorld(), e.load);
                 e.load.clear();
                 dirty.add(e.id);
                 h.errand = null;
@@ -1924,8 +1962,16 @@ public final class Helper implements Listener {
         if (n > 0) conf.set(path(id, "away." + k), conf.getInt(path(id, "away." + k), 0) + n);
     }
 
+    /** Things that grow wild on trees and on the ground: they do not make a spot "built on". */
+    static final Set<String> WILD = Set.of("SHELF_MUSHROOM", "BUSH", "FIREFLY_BUSH", "CACTUS_FLOWER", "LEAF_LITTER", "WILDFLOWERS",
+            "SHORT_DRY_GRASS", "TALL_DRY_GRASS", "RED_MUSHROOM_BLOCK", "BROWN_MUSHROOM_BLOCK", "MUSHROOM_STEM", "BEE_NEST", "COCOA",
+            "GLOW_LICHEN", "HANGING_ROOTS", "AZALEA", "FLOWERING_AZALEA", "MANGROVE_ROOTS", "MUDDY_MANGROVE_ROOTS", "LILY_PAD",
+            "PALE_MOSS_BLOCK", "PALE_MOSS_CARPET", "PALE_HANGING_MOSS", "BIG_DRIPLEAF", "BIG_DRIPLEAF_STEM", "SMALL_DRIPLEAF",
+            "SPORE_BLOSSOM", "CAVE_VINES", "CAVE_VINES_PLANT", "BAMBOO_SAPLING", "KELP", "KELP_PLANT", "SEAGRASS", "TALL_SEAGRASS");
+
     static boolean natural(Material m) {
         String n = m.name();                                   // (the dirt tag of this version has no grass block in it)
+        if (WILD.contains(n)) return true;
         if (m == Material.GRASS_BLOCK || m == Material.DIRT || m == Material.COARSE_DIRT || m == Material.ROOTED_DIRT || m == Material.PODZOL || m == Material.MYCELIUM
                 || m == Material.MUD || m == Material.MOSS_BLOCK || m == Material.SHORT_GRASS || m == Material.TALL_GRASS || m == Material.FERN || m == Material.LARGE_FERN
                 || m == Material.DEAD_BUSH || m == Material.VINE || m == Material.SNOW_BLOCK || m == Material.TUFF || m == Material.CALCITE || m == Material.TERRACOTTA
@@ -2636,7 +2682,15 @@ public final class Helper implements Listener {
         Builder.Site s = builder.sites.get(id);
         release(h);
         if (s != null && s.paused) { s.paused = false; say(p, s.down ? "Back to taking it down." : "Back to the building."); return; }
-        if (was == null || was[0] instanceof String) { bar(p, "Your helper follows you"); return; }
+        if (was == null || was[0] instanceof String) {
+            String[] at = conf.getString(path(id, "plan"), "").split(" ");          // nothing was interrupted: the last building near here, if it has parts left out
+            try {
+                if (s == null && at.length == 5 && at[0].equals(p.getWorld().getName())
+                        && Math.hypot(Integer.parseInt(at[1]) - p.getX(), Integer.parseInt(at[3]) - p.getZ()) < 64) { builder.buildOn(id, "", said -> say(p, said)); return; }
+            } catch (NumberFormatException ignored) { }
+            bar(p, "Your helper follows you");
+            return;
+        }
         h.stance = (Stance) was[0];
         h.job = (Job) was[1];
         h.anchor = (Location) was[2];

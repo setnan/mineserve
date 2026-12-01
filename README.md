@@ -27,7 +27,7 @@ Source in `plugins-src/creator`, Java, compiled against the Paper API the server
 | Teleport requests, gravestones, water elevators, one-player sleep | `/tpa`, `/tpaccept`, `/tpdeny`, `/pos`, `/grave`, `/elevator`, `/elevatordown` |
 
 `give…` commands are for ops. The rest can be crafted or found in survival. In the worlds listed in
-`MC_RESTRICTED_WORLDS`, `/super` needs the `creator.restricted.bypass` permission.
+`MC_RESTRICTED_WORLDS`, `/super` needs the `creator.restricted.bypass` permission. In the worlds listed in `MC_NO_SUPER_WORLDS` Super is off for everyone, ops too (plain survival with a helper).
 
 ### Helpers
 
@@ -287,6 +287,52 @@ are in (nether and end follow), `./mc.sh difficulty hard <world|all>` picks one.
 Gamerules are in `docker-compose.yml` under `RCON_CMDS_STARTUP` and run on every start. To change one without a
 restart: `./mc.sh gamerule keep_inventory false`. Minecraft 26.x uses snake_case names, 1.21.10 and older
 camelCase. List: https://minecraft.wiki/w/Game_rule
+
+## The helper's magic bucket
+
+Look at a hole, a pool or a moat and say `fill water here` or `fill lava here` (`/helper fill water here`, or in chat
+with the helper's name). The helper fills it block by block up to the rim. It carries a magic bucket: the first time
+it scoops water or lava from the nearest source within 64 blocks (or takes it from a bucket in your inventory), and
+after that the bucket never runs out. It holds one thing at a time: `empty the bucket` pours it out so it can fetch
+the other. `stop` ends a filling. Open ground and places wider than 24 blocks from where you point are refused, and
+water is refused in the Nether.
+
+You can also hold one yourself: craft a **Magic bucket** from a bucket with a diamond on each of its four sides.
+Scoop water or lava with it, then use it on a hole: one touch fills the whole hole up to the rim and leaves the
+bucket empty (holes up to 64 blocks from where you point; on open ground it pours one block and stays full). Sneak and use it on water or lava and it drains
+the whole pool (up to 64 blocks from where you look, 60 000 blocks) and holds that liquid afterwards. Water that hangs together
+with more than that (a sea, a river) loses a lane instead: 25 blocks to each side of where you look and 200 blocks
+ahead, down to the bottom. The walls of water stand. The lane is remembered (the last eight), and one touch of the
+full bucket inside it puts all of that water back. It shares its content with
+your helper's bucket, so `empty the bucket` empties both. It does not work in cauldrons, furnaces or dispensers, and takes no milk or fish.
+Code: `Pour.java`.
+
+## OneBlock worlds
+
+A new world with a number or `one` in its name becomes a OneBlock world: an empty sky with single blocks in it, and
+the number says how many. `/new one` and `/new sky1` have one block, `/new sky3` and `./mc.sh new-world 3blocks` have
+three (at most 64). Names like `stone` and `money` count too: pick another name if you want an ordinary world. Worlds
+that exist already are never changed. The code is `OneBlock.kt`; `WorldNames.kt` adds `--generator Creator:oneblock`
+(or `oneblock3`) to the create command.
+
+- The blocks stand 50 apart in a square grid from `0 64 0` (`50 64 0`, `0 64 50` ...), near enough to see each
+  other's bases. Each block has its own count and goes through the phases on its own.
+- Everybody gets a block of their own the first time they come: one of those with the fewest players, so two players
+  in a world with two blocks get one each, and with more players than blocks some share. That is where you land,
+  respawn (without a bed) and are put back. The bar at the top is the one of your block.
+- Break the block and the next one takes its place. What you get follows the phases: Plains (150 blocks),
+  Underground, Winter, Ocean, Jungle and Desert (250 each), Nether, The Deep and The End (300 each), and after
+  2,300 blocks Everything, for as long as you like.
+- The first nine blocks are always wood and dirt and then a chest with saplings, seeds, bone meal, bread and a water
+  bucket. After that about one block in 40 is a chest with things of the phase (sand and gravel come this way, and
+  lava from Underground on), and about one in 25 brings an animal or a monster on top of the block. No monsters in
+  peaceful.
+- What a block drops lands on top of it. Fall out of the world and you are put back on your block with what you
+  carry; what you dropped is gone.
+- The counts and who has which block are in `data/plugins/Creator/oneblock.yml`. The world has an inventory group of
+  its own and no nether, end or Haven. Powers, helpers and the rest of Creator work as elsewhere.
+- `/oneblock` tells how far every block has come and puts you back on yours. From another world it lists the
+  OneBlock worlds; go there with `/go <name>`.
 
 ## Worlds without cheats
 

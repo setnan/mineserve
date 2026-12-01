@@ -1095,6 +1095,36 @@ def helper_sign(player, sl):
         log(f"helper sign failed: {e}")
 
 
+# --- /skin <name> with a skin that is not signed yet: sign it, then run the command for the player again -----------
+SKIN_SIGN_RE = re.compile(r"INFO\]: \[Creator\] SKIN_SIGN (\w+)\|([a-z0-9_-]+)\s*$")
+
+
+def player_sign(player, sl):
+    import skins
+    try:
+        key = skins._key()
+        if not key:
+            tell(player, "The server needs a MineSkin key before players can wear these skins (MINESKIN_API_KEY in .chatbro.env).", "red")
+            return
+        found, path = skins.find(sl)
+        if not found:
+            return
+        for attempt in range(3):                                # MineSkin now and then fails for no reason of ours
+            try:
+                skins.sign(found, path, key)
+                break
+            except Exception as e:  # noqa: BLE001
+                log(f"skin sign, try {attempt + 1}: {e}")
+                if attempt == 2:
+                    tell(player, f"Could not get the skin {found} ready this time. Try /skin {found} again in a minute.", "red")
+                    return
+                time.sleep(8)
+        log(f"<{player}> skin signed: {found}")
+        rcon(f"execute as {player} run skin {found}")
+    except Exception as e:  # noqa: BLE001
+        log(f"skin sign failed: {e}")
+
+
 # --- Your own skin from skins/ (skins.py): "ai skin <name>", "ai skin reset", "ai skins" ------------------
 SKIN_RE = re.compile(r"^(?:skins?|change skin|bytt skin)\b[\s,:]*(?:(?:on |på )?(?:me|meg)\s+|to\s+|til\s+)?(.*)$", re.I)
 
@@ -1329,6 +1359,10 @@ def follow_log():
                 hs = HELPER_SIGN_RE.search(line)
                 if hs:
                     threading.Thread(target=helper_sign, args=hs.groups(), daemon=True).start()
+                    continue
+                ss = SKIN_SIGN_RE.search(line)
+                if ss:
+                    threading.Thread(target=player_sign, args=ss.groups(), daemon=True).start()
                     continue
                 hb = HELPER_BUILD_RE.search(line)            # a helper was asked to build something it must draw first
                 if hb:

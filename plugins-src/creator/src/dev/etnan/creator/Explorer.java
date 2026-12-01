@@ -201,7 +201,7 @@ final class Explorer {
         for (String[] k : SEEK) {
             Set<Material> yields = new HashSet<>();
             for (String y : k[1].split(" ")) yields.add(Material.valueOf(y));
-            long have = Helper.count(in, yields::contains) + (core.storage == null ? 0 : core.storage.countMine(id, yields));
+            long have = Helper.count(in, yields::contains) + (core.storage == null || hm == null || hm.getWorld() == null ? 0 : core.storage.countMine(id, hm.getWorld(), yields));
             if (have < core.conf.getLong("settings.seek-limit." + k[0], Long.parseLong(k[2]))) { pick = "ORE:" + k[0].toUpperCase(Locale.ROOT); break; }
         }
         String before = was == null ? null : (String) was[0];
@@ -273,7 +273,7 @@ final class Explorer {
             core.conf.set(core.path(id, "places." + name), Helper.spot(new Location(w, x + 0.5, y + 1, z + 0.5)));
             ItemStack map = treasureMap(w, x, y, z, what);
             boolean inBarrel = core.myBarrel(id, hm.getWorld()) != null;
-            if (inBarrel) core.storage.putMine(id, List.of(map));
+            if (inBarrel) core.storage.putMine(id, hm.getWorld(), List.of(map));
             else {
                 List<Inventory> to = Helper.stores(hm, Helper.HOME);
                 Map<Integer, ItemStack> rest = Map.of(0, map);

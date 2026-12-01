@@ -138,12 +138,15 @@ public final class Creator extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(goldenChicken, this);
         xray = new XrayGoggles(this);
         getServer().getPluginManager().registerEvents(xray, this);
+        getServer().getPluginManager().registerEvents(new Activity(this), this);   // what the players do, in the server log
         skins = new Skins(this);
         getServer().getPluginManager().registerEvents(skins, this);
         helper = new Helper(this, skins);
         helper.useStorage(storage);
         storage.onUse = helper::barrelUsed;
         getServer().getPluginManager().registerEvents(helper, this);
+        getServer().getPluginManager().registerEvents(helper.pour, this);
+        helper.pour.recipe();
         havenPortals = new HavenPortals(this);
         getServer().getPluginManager().registerEvents(havenPortals, this);
         Haven.INSTANCE.setPlugin(this);
@@ -161,7 +164,8 @@ public final class Creator extends JavaPlugin implements Listener {
         var havenWorlds = new HavenWorlds();
         theLion = new TheLion(havenMagic, havenWorld, helper);
         new HavenMusic(havenWorld);
-        for (Listener l : new Listener[] { havenItems, havenArmor, havenMagic, havenCreatures, havenWorld, havenWorlds, theLion, havenFruit, havenCarpet, teleportals, new WorldNames() })
+        var oneBlock = new OneBlockWorlds(this);                           // worlds with one block in an empty sky: see OneBlock.kt
+        for (Listener l : new Listener[] { havenItems, havenArmor, havenMagic, havenCreatures, havenWorld, havenWorlds, theLion, havenFruit, havenCarpet, teleportals, new WorldNames(), oneBlock })
             getServer().getPluginManager().registerEvents(l, this);
         pure = new PureGuard(this);                                        // the worlds without cheats: see Pure.kt
         getServer().getPluginManager().registerEvents(pure, this);
@@ -177,6 +181,7 @@ public final class Creator extends JavaPlugin implements Listener {
             havenPortals.register(r);
             theLion.register(r);
             pure.register(r);
+            oneBlock.register(r);
             r.register("craft", "Crafting table (creator power)", List.of("c"), station("crafting table", p -> p.openWorkbench(null, true)));
             r.register("bigbench", "Big Bench: 5x5 crafting for super tools (creator power)", List.of("bb", "tool_bigbench"), station("Big Bench", bigBench::open));
             r.register("tool_anvil", "Anvil (creator power)", station("anvil", p -> p.openAnvil(null, true)));
@@ -238,9 +243,10 @@ public final class Creator extends JavaPlugin implements Listener {
         });
     }
 
-    /** Haven worlds (<world>_haven) use the island generator, also when Multiverse loads them. */
+    /** Haven worlds (<world>_haven) use the island generator, also when Multiverse loads them. OneBlock worlds have "Creator:oneblock" (or oneblock3: three blocks). */
     @Override
     public org.bukkit.generator.ChunkGenerator getDefaultWorldGenerator(String worldName, String id) {
+        if (OneBlock.blocksOf(id) > 0) return new OneBlockGenerator(OneBlock.blocksOf(id));
         return worldName.toLowerCase().endsWith("_haven") || "haven".equals(id) ? new HavenGenerator() : null;
     }
 
@@ -472,6 +478,19 @@ public final class Creator extends JavaPlugin implements Listener {
         if (w != null) for (String x : w.split(",")) if (!x.isBlank()) RESTRICTED.add(x.trim().toLowerCase(java.util.Locale.ROOT));
     }
 
+    /** Worlds played as plain survival with a helper: Super is off for everyone, ops too (MC_NO_SUPER_WORLDS). */
+    private static final Set<String> NO_SUPER = new HashSet<>();
+    static {
+        String w = System.getenv("MC_NO_SUPER_WORLDS");
+        if (w != null) for (String x : w.split(",")) if (!x.isBlank()) NO_SUPER.add(x.trim().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    static boolean noSuper(World world) {
+        String w = world.getName().toLowerCase(java.util.Locale.ROOT);
+        for (String r : NO_SUPER) if (w.equals(r) || w.startsWith(r + "_")) return true;
+        return false;
+    }
+
     /** True in the worlds listed in MC_RESTRICTED_WORLDS (and their _nether / _the_end). */
     static boolean restricted(World world) {
         String w = world.getName().toLowerCase(java.util.Locale.ROOT);
@@ -486,7 +505,7 @@ public final class Creator extends JavaPlugin implements Listener {
     }
 
     private boolean superWorks(Player p) {
-        return !restricted(p) && has("super", p);
+        return !restricted(p) && !noSuper(p.getWorld()) && has("super", p);
     }
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGH)

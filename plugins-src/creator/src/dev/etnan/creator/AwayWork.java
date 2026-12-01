@@ -159,7 +159,7 @@ final class AwayWork {
             int free = 0;
             for (ItemStack it : bag.getStorageContents()) if (Helper.empty(it)) free++;
             if (free < 6 && !job.equals("smelt") && core.myBarrel(id, hm.getWorld()) != null) {      // nearly full, and you have a magic barrel: all of it in your own store
-                int moved = core.storage.putMine(id, bag);
+                int moved = core.storage.putMine(id, hm.getWorld(), bag);
                 core.dirty.add(id);
                 if (moved > 0) core.awayLog(id, "put " + moved + " things in your own store in the magic barrel");
             } else if (free < 6 && !job.equals("smelt")) {                // nearly full: into the chests at home
@@ -235,7 +235,7 @@ final class AwayWork {
                     break load;
                 }
             if (Helper.empty(f.getSmelting()) && Helper.empty(f.getResult()) && core.storage != null) {   // nothing in the bag or the chests: raw ore from your own store in the magic barrel
-                ItemStack ore = core.storage.takeMine(id, Helper.RAW_ORES::contains, 64);
+                ItemStack ore = core.storage.takeMine(id, f.getLocation().getWorld(), Helper.RAW_ORES::contains, 64);
                 if (ore != null) f.setSmelting(ore);
             }
             if (!Helper.empty(f.getSmelting()) && Helper.empty(f.getFuel()))
@@ -250,7 +250,7 @@ final class AwayWork {
                     break fuel;
                 }
             if (!Helper.empty(f.getSmelting()) && Helper.empty(f.getFuel()) && core.storage != null) {      // none in the bag or the chests: from your own store in the magic barrel
-                ItemStack one = core.storage.takeMine(id, m -> Helper.FUELS.contains(m) && m != Material.LAVA_BUCKET, 8);
+                ItemStack one = core.storage.takeMine(id, f.getLocation().getWorld(), m -> Helper.FUELS.contains(m) && m != Material.LAVA_BUCKET, 8);
                 if (one != null) f.setFuel(one);
             }
             if (!Helper.empty(f.getSmelting()) && Helper.empty(f.getFuel())) core.awayWarn(id, "fuel", "a furnace at home has no fuel (coal, charcoal, blaze rods, a lava bucket or dried kelp blocks in a chest or your magic barrel)");

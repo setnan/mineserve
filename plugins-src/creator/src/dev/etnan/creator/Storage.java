@@ -48,6 +48,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 /**
  * Magic storage barrel. /storagebarrel [name] places a barrel in front of you. Right-click opens a sorted view
  * with two tabs: Mine (private, the same in every barrel, the default) and Shared (shared by everyone, per barrel name).
+ * Both belong to the group of worlds that share inventories (Multiverse-Inventories: hope with its nether, end and
+ * haven is one group), so nothing stored in one world can be taken out in another.
  * Click an item in your inventory to put it in, click a stored item to take it out (left = stack, right = 1,
  * shift = 8). Hoppers into the barrel fill the shared store. /fetch <item> [amount] takes from the shared store
  * of a barrel within 6 blocks, otherwise from your own; /fetch mine|shared ... chooses.
@@ -59,7 +61,7 @@ final class Storage implements Listener {
     private final JavaPlugin plugin;
     private final NamespacedKey key;
     private final File file;
-    private final Map<String, Map<String, Long>> stores = new HashMap<>();   // "shared:<name>" | "mine:<uuid>" -> item -> count
+    private final Map<String, Map<String, Long>> stores = new HashMap<>();   // "shared:<group>:<name>" | "mine:<group>:<uuid>" -> item -> count
     private final Map<String, ItemStack> decoded = new HashMap<>();
     private final List<String> barrels = new ArrayList<>();                    // "world x y z name"
     private static final String SHARED = "shared";
@@ -89,23 +91,57 @@ final class Storage implements Listener {
         return name.equals("felles") ? SHARED : name;
     }
 
+    private Map<String, List<String>> groups = Map.of();                      // inventory group -> its worlds (a name, or r=<regex>)
+    private long groupsRead, groupsAsked;
+
+    /** The group of worlds this world shares inventories with, as Multiverse-Inventories has them in groups.yml.
+     *  A world in no group stands alone with its own nether, end and haven. */
+    String group(String world) {
+        long now = System.currentTimeMillis();
+        if (now - groupsAsked > 5000) {
+            groupsAsked = now;
+            File f = new File(plugin.getDataFolder().getParentFile(), "Multiverse-Inventories/groups.yml");
+            if (f.lastModified() != groupsRead) {
+                groupsRead = f.lastModified();
+                Map<String, List<String>> m = new LinkedHashMap<>();
+                ConfigurationSection g = YamlConfiguration.loadConfiguration(f).getConfigurationSection("groups");
+                if (g != null) for (String name : g.getKeys(false)) m.put(name, g.getStringList(name + ".worlds"));
+                groups = m;
+            }
+        }
+        for (var e : groups.entrySet())
+            for (String w : e.getValue())
+                try {
+                    if (w.startsWith("r=") ? world.matches(w.substring(2)) : w.equalsIgnoreCase(world)) return e.getKey().replace('.', '_');
+                } catch (java.util.regex.PatternSyntaxException ignored) { }
+        return world.replaceFirst("_(nether|the_end|haven)$", "").replace('.', '_');
+    }
+
+    String group(World w) { return group(w.getName()); }
+
+    private String mine(UUID id, World w) { return "mine:" + group(w) + ":" + id; }
+
     private void load() {
         File source = file.exists() ? file : new File(plugin.getDataFolder(), "lager.yml");
         YamlConfiguration y = YamlConfiguration.loadConfiguration(source);
-        ConfigurationSection s = y.getConfigurationSection("storage");
-        if (s == null) s = y.getConfigurationSection("lager");
-        if (s != null)
-            for (String store : s.getKeys(false)) {
-                Map<String, Long> m = store(newStoreId(store.replace('~', ':')));
-                ConfigurationSection items = s.getConfigurationSection(store);
-                for (String k : items.getKeys(false))
-                    m.merge(k.replace('-', '/').replace('_', '+').replace('~', '='), items.getLong(k), Long::sum);
-            }
         List<String> list = y.isList("barrels") ? y.getStringList("barrels") : y.getStringList("tonner");
         for (String b : list) {
             String[] a = b.split(" ", 5);
             barrels.add(a.length == 5 ? a[0] + " " + a[1] + " " + a[2] + " " + a[3] + " " + newBarrelName(a[4]) : b);
         }
+        // stores from before they were kept per world group belong where the oldest barrel stands
+        String first = barrels.isEmpty() ? "default" : group(barrels.get(0).split(" ", 2)[0]);
+        ConfigurationSection s = y.getConfigurationSection("storage");
+        if (s == null) s = y.getConfigurationSection("lager");
+        if (s != null)
+            for (String store : s.getKeys(false)) {
+                String id = newStoreId(store.replace('~', ':'));
+                if (id.indexOf(':') == id.lastIndexOf(':')) { id = id.replaceFirst(":", ":" + first + ":"); dirty = true; }
+                Map<String, Long> m = store(id);
+                ConfigurationSection items = s.getConfigurationSection(store);
+                for (String k : items.getKeys(false))
+                    m.merge(k.replace('-', '/').replace('_', '+').replace('~', '='), items.getLong(k), Long::sum);
+            }
         if (source != file) dirty = true;      // write storage.yml with the new names on the next save
     }
 
@@ -188,11 +224,11 @@ final class Storage implements Listener {
         return null;
     }
 
-    /** Is there a storage barrel in this world, its nether or its end? Your own store is the same in all of them. */
+    /** Is there a storage barrel in this world or one it shares inventories with? Your own store is the same in all of them. */
     boolean barrelIn(World w) {
         if (w == null) return false;
-        String realm = w.getName().replaceFirst("_(nether|the_end)$", "");
-        for (String s : barrels) if (s.split(" ", 2)[0].replaceFirst("_(nether|the_end)$", "").equals(realm)) return true;
+        String g = group(w);
+        for (String s : barrels) if (group(s.split(" ", 2)[0]).equals(g)) return true;
         return false;
     }
 
@@ -211,10 +247,10 @@ final class Storage implements Listener {
     /** Is this block a magic storage barrel? */
     boolean isBarrel(Block b) { return nameOf(b) != null; }
 
-    /** Takes up to n of the first item in the player's own store that ok accepts (plain items only, nothing named
+    /** Takes up to n of the first item in the player's own store for this world that ok accepts (plain items only, nothing named
      *  or enchanted), or null when there is none. */
-    ItemStack takeMine(UUID id, java.util.function.Predicate<Material> ok, int n) {
-        Map<String, Long> st = store("mine:" + id);
+    ItemStack takeMine(UUID id, World w, java.util.function.Predicate<Material> ok, int n) {
+        Map<String, Long> st = store(mine(id, w));
         for (Map.Entry<String, Long> e : st.entrySet()) {
             ItemStack it = itemOf(e.getKey());
             if (!ok.test(it.getType()) || it.hasItemMeta() && !it.getItemMeta().equals(new ItemStack(it.getType()).getItemMeta())) continue;
@@ -228,28 +264,28 @@ final class Storage implements Listener {
         return null;
     }
 
-    /** How many of these kinds of item the player has in their own store. */
-    long countMine(UUID id, java.util.Set<Material> kinds) {
+    /** How many of these kinds of item the player has in their own store for this world. */
+    long countMine(UUID id, World w, java.util.Set<Material> kinds) {
         long n = 0;
-        for (Map.Entry<String, Long> e : store("mine:" + id).entrySet()) if (kinds.contains(itemOf(e.getKey()).getType())) n += e.getValue();
+        for (Map.Entry<String, Long> e : store(mine(id, w)).entrySet()) if (kinds.contains(itemOf(e.getKey()).getType())) n += e.getValue();
         return n;
     }
 
-    /** Puts these things in the player's own store (the Mine tab), and returns how many things that was. */
-    int putMine(UUID id, Collection<ItemStack> items) {
+    /** Puts these things in the player's own store for this world (the Mine tab), and returns how many things that was. */
+    int putMine(UUID id, World w, Collection<ItemStack> items) {
         int n = 0;
-        for (ItemStack it : items) if (it != null && !it.getType().isAir()) { n += it.getAmount(); put("mine:" + id, it); }
+        for (ItemStack it : items) if (it != null && !it.getType().isAir()) { n += it.getAmount(); put(mine(id, w), it); }
         return n;
     }
 
-    /** Puts the whole inventory in the player's own store (the Mine tab), and returns how many things that was. */
-    int putMine(UUID id, Inventory from) {
+    /** Puts the whole inventory in the player's own store for this world (the Mine tab), and returns how many things that was. */
+    int putMine(UUID id, World w, Inventory from) {
         int n = 0;
         for (int i = 0; i < from.getSize(); i++) {
             ItemStack it = from.getItem(i);
             if (it == null || it.getType().isAir()) continue;
             n += it.getAmount();
-            put("mine:" + id, it);
+            put(mine(id, w), it);
             from.setItem(i, null);
         }
         return n;
@@ -284,7 +320,7 @@ final class Storage implements Listener {
             Inventory inv = ((Barrel) b.getState()).getInventory();
             for (int i = 0; i < inv.getSize(); i++) {
                 ItemStack it = inv.getItem(i);
-                if (it != null && !it.getType().isAir()) { put("shared:" + a[4], it); inv.setItem(i, null); }
+                if (it != null && !it.getType().isAir()) { put("shared:" + group(a[0]) + ":" + a[4], it); inv.setItem(i, null); }
             }
             return false;
         });
@@ -294,20 +330,21 @@ final class Storage implements Listener {
 
     private static final class View implements InventoryHolder {
         final String barrel;
+        final String group;                                                 // the world group the view was opened in
         boolean mine;
         int page;
         boolean byCount;
         List<String> keys = List.of();
         Inventory inv;
 
-        View(String barrel) { this.barrel = barrel; }
+        View(String barrel, String group) { this.barrel = barrel; this.group = group; }
 
         @Override
         public Inventory getInventory() { return inv; }
     }
 
     private String storeId(View v, Player p) {
-        return v.mine ? "mine:" + p.getUniqueId() : "shared:" + v.barrel;
+        return v.mine ? "mine:" + v.group + ":" + p.getUniqueId() : "shared:" + v.group + ":" + v.barrel;
     }
 
     private void open(Player p, String barrel) {
@@ -315,7 +352,7 @@ final class Storage implements Listener {
     }
 
     private void open(Player p, String barrel, boolean mine) {
-        View v = new View(barrel);
+        View v = new View(barrel, group(p.getWorld()));
         v.mine = mine;
         v.inv = Bukkit.createInventory(v, 54, Component.text("Storage"));
         render(v, p);
@@ -358,9 +395,9 @@ final class Storage implements Listener {
         long total = m.values().stream().mapToLong(Long::longValue).sum();
         v.inv.setItem(45, button(Material.ARROW, "◀ Previous page", NamedTextColor.WHITE, "Page " + (v.page + 1) + " of " + pages));
         v.inv.setItem(46, button(v.mine ? Material.CHEST : Material.ENDER_CHEST, v.mine ? "Shared \"" + v.barrel + "\"" : "▶ Shared \"" + v.barrel + "\" (open)",
-                v.mine ? NamedTextColor.GRAY : NamedTextColor.GREEN, "Shared with all players"));
+                v.mine ? NamedTextColor.GRAY : NamedTextColor.GREEN, "Shared with all players in this world"));
         v.inv.setItem(47, button(v.mine ? Material.ENDER_CHEST : Material.CHEST, v.mine ? "▶ My storage (open)" : "My storage",
-                v.mine ? NamedTextColor.GREEN : NamedTextColor.GRAY, "Just yours, the same in every storage barrel"));
+                v.mine ? NamedTextColor.GREEN : NamedTextColor.GRAY, "Just yours, the same in every storage barrel", "in this world"));
         v.inv.setItem(49, button(Material.HOPPER, "Put everything in", NamedTextColor.AQUA, "Your whole inventory except the hotbar", "goes into the open storage"));
         v.inv.setItem(51, button(Material.COMPARATOR, "Sort: " + (v.byCount ? "amount" : "name"), NamedTextColor.WHITE, "Click to switch"));
         v.inv.setItem(52, button(Material.PAPER, keys.size() + " kinds, " + String.format(Locale.ROOT, "%,d", total) + " items", NamedTextColor.WHITE,
@@ -466,7 +503,7 @@ final class Storage implements Listener {
                 boolean first = args.length <= 1;
                 if (first) { out.add("mine"); out.add(SHARED); }
                 String bar = nearbyBarrel(p);
-                for (String store : new String[]{"mine:" + p.getUniqueId(), bar == null ? null : "shared:" + bar})
+                for (String store : new String[]{mine(p.getUniqueId(), p.getWorld()), bar == null ? null : "shared:" + group(p.getWorld()) + ":" + bar})
                     if (store != null)
                         for (String k : store(store).keySet()) {
                             String id = itemOf(k).getType().getKey().getKey();
@@ -484,7 +521,7 @@ final class Storage implements Listener {
         if (!(src.getExecutor() instanceof Player p)) { src.getSender().sendMessage("Must be run by a player"); return; }
         String bar = nearbyBarrel(p);
         if (bar == null) bar = SHARED;
-        String store = mine ? "mine:" + p.getUniqueId() : "shared:" + bar;
+        String store = mine ? mine(p.getUniqueId(), p.getWorld()) : "shared:" + group(p.getWorld()) + ":" + bar;
         long n = 0;
         int stacks = 0;
         for (int i = 9; i < 36; i++) {
@@ -504,12 +541,12 @@ final class Storage implements Listener {
         List<String> a = new ArrayList<>(List.of(args));
         String bar = nearbyBarrel(p);
         String store;
-        if (!a.isEmpty() && a.get(0).equalsIgnoreCase("mine")) { a.remove(0); store = "mine:" + p.getUniqueId(); }
+        if (!a.isEmpty() && a.get(0).equalsIgnoreCase("mine")) { a.remove(0); store = mine(p.getUniqueId(), p.getWorld()); }
         else if (!a.isEmpty() && a.get(0).equalsIgnoreCase(SHARED)) {
             a.remove(0);
             if (bar == null) bar = SHARED;
-            store = "shared:" + bar;
-        } else store = bar != null ? "shared:" + bar : "mine:" + p.getUniqueId();
+            store = "shared:" + group(p.getWorld()) + ":" + bar;
+        } else store = bar != null ? "shared:" + group(p.getWorld()) + ":" + bar : mine(p.getUniqueId(), p.getWorld());
         if (a.isEmpty()) { p.sendMessage("Usage: /fetch [mine|shared] <item> [amount], e.g. /fetch diamond 32"); return; }
         long n = 64;
         if (a.size() > 1) {

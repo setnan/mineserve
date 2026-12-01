@@ -128,7 +128,14 @@ def build_for(player, cand):
     if not os.path.exists(os.path.join(bp.FUNC, f"bp_{key}.mcfunction")):
         _, model = bp.fetch_model(cand["url"])
         bp.build(key, cand["title"].replace('"', "'"), model)
+        log = os.path.join(MC, "data", "logs", "latest.log")
+        start = os.path.getsize(log) if os.path.exists(log) else 0
         rcon("reload")
+        with open(log, errors="replace") as f:           # an invalid line -> "Failed to load function …" in the log
+            f.seek(start)
+            if f"Failed to load function supermann:bp/{key}" in f.read():
+                os.remove(os.path.join(bp.FUNC, f"bp_{key}.mcfunction"))      # so the next try makes it again
+                raise RuntimeError("the drawing has a block the game does not accept")
     rcon(f"execute as {player} at @s run function supermann:bp_{key}")
     return key
 

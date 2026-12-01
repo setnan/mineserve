@@ -75,6 +75,8 @@ case "${1:-}" in
   tunnel)       docker compose logs --tail=50 playit ;;
   update)       docker compose pull && docker compose up -d ;;
   logs)         docker compose logs -f --tail=200 mc ;;
+  activity)     # only what the players do (the ACT lines): ./mc.sh activity [name]
+                tail -n 2000 -F data/logs/latest.log | grep --line-buffered -E "\\[Creator\\] ACT ${2:-}|issued server command|joined the game|left the game" ;;
   status)       docker compose ps; echo; rcon list ;;
   console)      docker compose exec -it mc rcon-cli ;;
   cmd)          shift; rcon "$@" ;;
@@ -228,7 +230,7 @@ case "${1:-}" in
     cat <<'HELP'
 Usage: ./mc.sh <command>
 
-Server:       up | down | restart | update | logs | status | console | cmd <mc-command> | tunnel
+Server:       up | down | restart | update | logs | activity [name] | status | console | cmd <mc-command> | tunnel
 Players:      op <name> | deop <name> | kick <name> | ban <name> | pardon <name> | players
               whitelist add|remove|list|on|off [name]
 Mechanics:    gamerule <rule> <value> | gamemode <mode> [player] | gm <mode> [player=first in OPS]
