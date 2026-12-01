@@ -61,15 +61,7 @@ __pycache__/
 /data/world/datapacks/supermann/data/supermann/function/bp_list.mcfunction
 /data/world/datapacks/supermann/data/supermann/function/codex/
 /data/world/datapacks/supermann/data/supermann/function/bp_castlegate.mcfunction
-/data/world/datapacks/supermann/data/supermann/function/bp_chat_baroquegarden.mcfunction
-/data/world/datapacks/supermann/data/supermann/function/bp_chat_brickmansion.mcfunction
-/data/world/datapacks/supermann/data/supermann/function/bp_chat_lighthouse1.mcfunction
-/data/world/datapacks/supermann/data/supermann/function/bp_chat_lighthouse2.mcfunction
-/data/world/datapacks/supermann/data/supermann/function/bp_chat_modernhotel3.mcfunction
-/data/world/datapacks/supermann/data/supermann/function/bp_chat_oddmedievalsmallwindmill.mcfunction
-/data/world/datapacks/supermann/data/supermann/function/bp_chat_pirateshiptheblackpearl.mcfunction
-/data/world/datapacks/supermann/data/supermann/function/bp_chat_smallsailingship.mcfunction
-/data/world/datapacks/supermann/data/supermann/function/bp_chat_woodenmansion1.mcfunction
+/data/world/datapacks/supermann/data/supermann/function/bp_chat_*.mcfunction
 /data/world/datapacks/supermann/data/supermann/function/bp_chinacastle.mcfunction
 /data/world/datapacks/supermann/data/supermann/function/bp_fantasyhouse.mcfunction
 /data/world/datapacks/supermann/data/supermann/function/bp_garden.mcfunction
