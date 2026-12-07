@@ -18,7 +18,8 @@ Source in `plugins-src/creator`, Java, compiled against the Paper API the server
 | Powers you switch on and off. Sneak to pause one | `/lumberpower`, `/minerpower`, `/harvestpower`, `/magnetpower`, `/flypower`, `/lightpower`, each with `…off`. `/super` / `/superoff`: no damage or hunger. `/powers` lists them |
 | Big Bench: a 5x5 bench for super tools described in JSON | `/bb`, `/givesuper`, `/superreload`, `/superlist`, `/superapprove`, `/superdelete` |
 | Metal detector: points to the nearest block, structure or biome | `/detector <thing>` (`/d`), `/detectoroff`, `/givedetector` |
-| Magic wand, 32 spells (floor, wall, sow, blink, shield, duplicate, mob spells like tame, ride, zombify, big/small …) | `/wand <spell>` (`/wa`), `/wand undo`, `/clones <count> <seconds>`, `/givewand` |
+| Magic wand, 77 spells (floor, wall, sow, blink, shield, duplicate, biome, grow, land (the mob becomes a hill, mountain or lake as big as it is), drain and flood (a bucket for whole lakes and seas), waterfall (a great water or lava fall down a mountain you point at, far away too), home (a way home open for 2 s, to /save home or your bed), terrain spells (flatten, raise, lower, canyon, cave, crater, river, island, volcano, erode, season, ore, bridge, split; size with /wa radius), storm, aurora, stairs, forest, garden, reef, meadow, gravity, antigravity, time, glow, unglow, herd, warm and cold, item (the mob becomes a heap of the item you choose), tree (the mob becomes a tree and sleeps in it), egg (the mob becomes a spawn egg to carry and let out again), soar (fly as with an elytra, right-click = rocket), element (a living water, fire, wood, ice, earth or air mob: `/wa element <kind>`), statue (the mob becomes a statue of any block, `/wa statue <block>`; cast again to wake it, or mine it for blocks, more the bigger it was), rift (a 5 s window to the nether, end, Haven or overworld: `/wa rift <place>`), day (day <-> night), apport (sends the mob you point at to a saved place: `/wa apport set <name>`), possess (become the mob: monsters take you for one of their own, dying just ends it), mob spells like tame, ride, zombify, big/small (bigger = more health, harder hits and more drops: a 3× sheep gives 9× the wool), and pet: any mob becomes a faithful pet that follows you and fights for you with its own strengths …) | `/wand <spell>` (`/wa`), `/wa biome <name>`, `/wand undo`, `/clones <count> <seconds>`, `/givewand` |
+| Invisibility cloak: mobs do not see you while you wear it (seen for 5 s after you hit one; bosses, the Warden and the Lion are not fooled) | `/givecloak` |
 | A helper for every player, see below | `/helper …`, or its name in chat |
 | Skins from your own `skins/` folder, for you and your helper | `/skin <name>\|reset\|list`, `/helper skin <name>`, `/sendpack` (op) |
 | Storage barrels: your own storage (same in every barrel) and a shared one | `/storagebarrel`, `/dump`, `/dumpmine`, `/pc`, `/cc`, `/fetch` |
@@ -50,7 +51,7 @@ With you:
 - **The rest**: hide and seek, tag, treasure hunts, jokes, a nickname for you (`callme <name>`), opinions on your
   builds and a warning when something sneaks up on you. When you die, it keeps your things.
 
-While you are logged out it works at home (set it with `/helper sethome`). It harvests, fishes, smelts (raw iron, gold and copper from your
+While you are logged out it works at home (set it with `/helper sethome` or `/save home`: there is one home, and both set it, so `/home` and the helper's "home" go to the same place). It harvests, fishes, smelts (raw iron, gold and copper from your
 barrel too) and looks after the animals, for as long as you are away (`settings.away-hours` in helpers.yml sets a limit). When the fields are done it goes exploring, further out each time (up to about 3000 blocks),
 and saves the structures it finds as places. It also makes treasure maps for chests nobody has opened and digs
 whatever ore you have least of (diamond, gold, iron, coal, lapis, redstone, in that order). `find redstone` or
@@ -318,8 +319,8 @@ that exist already are never changed. The code is `OneBlock.kt`; `WorldNames.kt`
 - The blocks stand 50 apart in a square grid from `0 64 0` (`50 64 0`, `0 64 50` ...), near enough to see each
   other's bases. Each block has its own count and goes through the phases on its own.
 - Everybody gets a block of their own the first time they come: one of those with the fewest players, so two players
-  in a world with two blocks get one each, and with more players than blocks some share. That is where you land,
-  respawn (without a bed) and are put back. The bar at the top is the one of your block.
+  in a world with two blocks get one each, and with more players than blocks some share. That is where you land
+  and respawn (without a bed). The bar at the top is the one of your block.
 - Break the block and the next one takes its place. What you get follows the phases: Plains (150 blocks),
   Underground, Winter, Ocean, Jungle and Desert (250 each), Nether, The Deep and The End (300 each), and after
   2,300 blocks Everything, for as long as you like.
@@ -327,12 +328,63 @@ that exist already are never changed. The code is `OneBlock.kt`; `WorldNames.kt`
   bucket. After that about one block in 40 is a chest with things of the phase (sand and gravel come this way, and
   lava from Underground on), and about one in 25 brings an animal or a monster on top of the block. No monsters in
   peaceful.
-- What a block drops lands on top of it. Fall out of the world and you are put back on your block with what you
-  carry; what you dropped is gone.
+- What a block drops lands on top of it. Fall out of the world and you die: what you carried and your levels are
+  gone (no gravestone), and you respawn on your block with empty hands. Whoever stands on a block when the next one
+  appears is lifted onto it.
 - The counts and who has which block are in `data/plugins/Creator/oneblock.yml`. The world has an inventory group of
   its own and no nether, end or Haven. Powers, helpers and the rest of Creator work as elsewhere.
 - `/oneblock` tells how far every block has come and puts you back on yours. From another world it lists the
   OneBlock worlds; go there with `/go <name>`.
+
+## Rising lava
+
+A round game in an ordinary world: everybody starts with empty hands in a piece of the world 80 blocks wide (inside
+the world border), has three minutes to gather wood, food and blocks, and then lava rises from the bottom of the
+world, layer by layer, and never stops. Whoever dies watches the rest of the round as a spectator. The code is
+`LavaRise.kt`.
+
+- `lava`: together against the lava. Players cannot hurt each other, the round ends when the last one is gone, and
+  how high the lava got is the score. The record is kept.
+- `lavavs`: everybody for themselves, the last one alive wins. No fighting while you gather. Alone there it is
+  played for the record, as in `lava`.
+- The plugin makes both worlds the first time it starts. Any other new world whose name begins with `lava` is one
+  too (with `vs` in the name: the second kind).
+- `/lavastart` starts a round for everybody in the world, `/lavastart 60` with 60 seconds to gather. `/lavastop`
+  ends it (no record). `/lavastatus` tells how the worlds stand. Go there with `/go lava` and `/go lavavs` (or `/lava` and `/lavavs`
+  after the next restart).
+- The lava takes half a second a layer through the deep, a second up to y=50, two seconds up to y=120 and a second
+  and a half above that: about nine minutes from the bottom to the top of the world. `/lavaspeed 4` makes it twice
+  as fast as that, `/lavaspeed 1` half as fast (2 is the usual; it is kept, and works in the middle of a round). Hiding in a hole under it does not work: the heat hurts you three blocks below the surface of the lava.
+- Every round is played in a new piece of the world, 1000 blocks from the last, so nothing is cleaned up. Between
+  rounds nobody can be hurt and nothing can be built or broken. Come in during a round and you watch it.
+- Your inventory is emptied at the start of a round. The worlds have an inventory group of their own, no nether, end
+  or Haven, and no powers of the plugin work there (no flying either).
+
+## Winter
+
+Become self-sufficient before the world ends, together. In the world `winter` everybody starts with empty hands and
+has seven Minecraft days of summer (about 2 hours 20 minutes) to build a base that can feed, warm and shelter them.
+Then the long winter comes, three days of it. Whoever is alive at the end has made it. The code is `Winter.kt`.
+
+- Hard but peaceful: the difficulty is hard, so you starve to death without food, and there are no monsters at all.
+  What you have to get through is the hunger and the cold.
+- The winter: the sun is gone and it storms. Nothing grows under the open sky (crops and trees only grow under a
+  roof with light). Out in the cold you freeze, half a heart every three seconds: you are warm within five blocks of
+  a lit campfire, a burning furnace, fire or lava, or under a roof with light. Die in the winter and you are out
+  and watch the rest.
+- The list of what a base needs (`/winterlist`): a bed under a roof for each player, a field (16 crops each), six
+  farm animals of two kinds, two water sources, a lit campfire or a furnace, and fuel and food in chests (64 each).
+  It counts what is within 24 blocks of the middle of the base, which is the first bed or campfire you place
+  (`/winterbase` moves it to where you stand). The list is there to steer by, and how much of it was ready when the
+  winter came is part of the score; what decides the round is the winter itself.
+- `/winterstart` starts a round for everybody in the world; `/winterstart 5 2` gives five days of summer and two of
+  winter. `/winterstop` ends it. Go there with `/go winter`.
+- The clock only runs while somebody is in the world, and a round is kept over a restart, so it can be played over
+  several evenings. Sleeping through a night takes that night off the summer. Come in during the summer and you join
+  the round (the list then counts you too); during the winter you watch.
+- Players cannot hurt each other. Every round is played in a new piece of the world, 400 blocks wide and 3000 from
+  the last. The world has an inventory group of its own, no nether, end or Haven, and no powers of the plugin work
+  there. Any other new world whose name begins with `winter` is one too.
 
 ## Worlds without cheats
 

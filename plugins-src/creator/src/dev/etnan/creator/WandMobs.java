@@ -41,7 +41,9 @@ import org.bukkit.util.Vector;
  * Magic Wand spells that change mobs: variant, gold, zombify, tame, ally, pet, ride, and the health that goes with
  * big/small. Called from Wand.cast with the mob the player points at.
  *
- * ally  fights for you for 60 s (never hurts players)       pet   follows you for good (cast again to release it)
+ * ally  fights for you for 60 s (never hurts players)
+ * pet   your faithful pet for good (cast again to release it): follows you, also to other worlds, and fights for you
+ *       with its own strengths (see PetCombat.kt)
  * ride  you sit on it and steer with WASD, space = up/jump, sneak = off; flying mobs fly where you look
  */
 final class WandMobs implements Listener {
@@ -52,6 +54,7 @@ final class WandMobs implements Listener {
     private final Set<UUID> pets = new HashSet<>();                 // loaded mobs with the pet_owner tag
     private final Map<UUID, Object[]> rides = new HashMap<>();      // player -> [mob, was aware, had gravity]
     private int tick;
+    private final PetCombat combat;
 
     WandMobs(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -59,12 +62,21 @@ final class WandMobs implements Listener {
         helperKey = new NamespacedKey(plugin, "helper_owner");
         sizeKey = new NamespacedKey(plugin, "wand_size");
         for (var w : Bukkit.getWorlds()) for (Entity e : w.getEntities()) if (isPet(e)) pets.add(e.getUniqueId());
+        combat = new PetCombat(plugin, this::friendly, this::ownerOf, (vex, owner) -> {
+            allies.put(vex.getUniqueId(), new Object[]{owner, System.currentTimeMillis() + 30_000L});
+            outline(vex, true);
+        });
+        Bukkit.getPluginManager().registerEvents(combat, plugin);
+        Bukkit.getPluginManager().registerEvents(new MobSize(plugin), plugin);   // bigger = stronger and more to gain
         Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
     }
 
     private boolean isHelper(Entity e) { return e.getPersistentDataContainer().has(helperKey, PersistentDataType.STRING); }
 
     private boolean isPet(Entity e) { return e.getPersistentDataContainer().has(petKey, PersistentDataType.STRING); }
+
+    /** A pet sent to a place with apport stays there (until fetched). */
+    private boolean staying(Entity e) { return e.getPersistentDataContainer().has(new NamespacedKey(plugin, "pet_stay")); }
 
     private UUID petOwner(Entity e) {
         String s = e.getPersistentDataContainer().get(petKey, PersistentDataType.STRING);
@@ -253,6 +265,12 @@ final class WandMobs implements Listener {
         return true;
     }
 
+    /** The player a pet or an ally belongs to, or null. */
+    private UUID ownerOf(Entity e) {
+        UUID p = petOwner(e);
+        return p != null ? p : allyOwner(e);
+    }
+
     private UUID allyOwner(Entity e) {
         Object[] a = allies.get(e.getUniqueId());
         return a == null ? null : (UUID) a[0];
@@ -274,6 +292,7 @@ final class WandMobs implements Listener {
         }
         if (owner != null) {
             m.getPersistentDataContainer().remove(petKey);
+            m.getPersistentDataContainer().remove(new NamespacedKey(plugin, "pet_stay"));
             pets.remove(m.getUniqueId());
             puff(m, Particle.CLOUD);
             bar(p, "It is free again", true);
@@ -285,9 +304,12 @@ final class WandMobs implements Listener {
         m.setTarget(null);
         pets.add(m.getUniqueId());
         puff(m, Particle.HEART);
-        bar(p, "Your pet now! It follows you (cast pet on it again to let it go)", true);
+        bar(p, "Your pet now! It follows you and fights for you (cast pet on it again to let it go)", true);
         return true;
     }
+
+    /** A mob that came back (from a statue): if it is a pet, it is looked after again. */
+    void petLoaded(Entity e) { if (isPet(e)) pets.add(e.getUniqueId()); }
 
     @EventHandler
     public void onLoad(EntitiesLoadEvent e) { for (Entity x : e.getEntities()) if (isPet(x)) pets.add(x.getUniqueId()); }
@@ -373,7 +395,7 @@ final class WandMobs implements Listener {
                 if (e instanceof Mob m2 && m2.isValid()) { outline(m2, false); m2.setTarget(null); }
                 continue;
             }
-            hunt(m, 16);
+            combat.fight(m, (UUID) a[0], m.getLocation(), 16);
         }
         for (UUID id : new ArrayList<>(pets)) {
             Entity e = Bukkit.getEntity(id);
@@ -381,24 +403,21 @@ final class WandMobs implements Listener {
             Player owner = Bukkit.getPlayer(petOwner(m));
             if (owner == null || owner.getWorld() != m.getWorld()) continue;
             if (m.getTarget() instanceof Player) m.setTarget(null);
-            double d = m.getLocation().distanceSquared(owner.getLocation());
-            if (d > 24 * 24) m.teleport(owner.getLocation());
-            else if (d > 3.5 * 3.5) m.getPathfinder().moveTo(owner, 1.3);
-            else if (m.getTarget() == null) m.getPathfinder().stopPathfinding();
-        }
-    }
-
-    /** Makes the mob attack the nearest monster around it that is not on a player's side. */
-    private void hunt(Mob m, int range) {
-        if (m.getTarget() != null && !m.getTarget().isDead() && !(m.getTarget() instanceof Player) && !friendly(m.getTarget())) return;
-        LivingEntity best = null;
-        double bd = range * range;
-        for (Entity e : m.getNearbyEntities(range, 6, range))
-            if (e instanceof Enemy && e instanceof LivingEntity le && !le.isDead() && !friendly(e)) {
-                double d = e.getLocation().distanceSquared(m.getLocation());
-                if (d < bd) { bd = d; best = le; }
+            if (staying(m)) {                                          // sent somewhere with apport: guards that place
+                if (!combat.fight(m, owner.getUniqueId(), m.getLocation(), 8) && tick % 40 == 0) combat.rest(m);
+                continue;
             }
-        m.setTarget(best);
+            double d = m.getLocation().distanceSquared(owner.getLocation());
+            boolean fighting = d < PetCombat.LEASH * PetCombat.LEASH && combat.fight(m, owner.getUniqueId(), owner.getLocation(), 12);
+            if (!fighting) {
+                if (m.getTarget() != null && !(m.getTarget() instanceof Player)) m.setTarget(null);
+                if (tick % 40 == 0) combat.rest(m);
+            }
+            if (d > 24 * 24) { m.setTarget(null); m.teleport(owner.getLocation()); }
+            else if (fighting) continue;
+            else if (d > 3.5 * 3.5) m.getPathfinder().moveTo(owner, 1.3);
+            else m.getPathfinder().stopPathfinding();
+        }
     }
 
     // --- Allies, pets and helpers never hurt players or each other --------------------------------------
@@ -418,6 +437,34 @@ final class WandMobs implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e) { endRide(e.getPlayer().getUniqueId()); }
+
+    /** Pets go with their owner: a pet near where the owner was comes along, also to another world (not to the worlds without powers). */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onOwnerTeleport(org.bukkit.event.player.PlayerTeleportEvent e) {
+        Location from = e.getFrom(), to = e.getTo();
+        org.bukkit.World tw = to.getWorld();
+        if (Pure.isPure(tw) || LavaRise.isLava(tw) || WinterGame.isWinter(tw)) return;
+        if (from.getWorld() == tw && from.distanceSquared(to) < 24 * 24) return;
+        Player p = e.getPlayer();
+        for (UUID id : new ArrayList<>(pets)) {
+            if (!(Bukkit.getEntity(id) instanceof Mob m) || !p.getUniqueId().equals(petOwner(m)) || m.getWorld() != from.getWorld()
+                    || m.getLocation().distanceSquared(from) > 32 * 32 || !m.getPassengers().isEmpty() || m.isInsideVehicle() || staying(m)) continue;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (m.isValid() && p.isOnline() && p.getWorld() == tw) { m.setTarget(null); m.teleport(p.getLocation()); }
+            }, 5L);
+        }
+    }
+
+    /** The owner hears when a pet dies. */
+    @EventHandler
+    public void onDeath(org.bukkit.event.entity.EntityDeathEvent e) {
+        UUID o = petOwner(e.getEntity());
+        if (o == null) return;
+        pets.remove(e.getEntity().getUniqueId());
+        combat.forget(e.getEntity().getUniqueId());
+        Player p = Bukkit.getPlayer(o);
+        if (p != null) p.sendMessage(Component.text("Your pet " + e.getEntity().getName() + " has died.", NamedTextColor.RED));
+    }
 
     void shutdown() {
         for (UUID id : new ArrayList<>(rides.keySet())) endRide(id);

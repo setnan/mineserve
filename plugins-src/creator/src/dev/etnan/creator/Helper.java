@@ -1114,6 +1114,16 @@ public final class Helper implements Listener {
         return hm != null && hm.getWorld() != null && group(hm.getWorld()).equals(grp(id)) ? hm : null;
     }
 
+    /** There is one home: /save home (the datapack's, where /home takes you) is the helper's home too. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onSaveHome(org.bukkit.event.player.PlayerCommandPreprocessEvent e) {
+        if (!e.getMessage().trim().toLowerCase(Locale.ROOT).matches("/save\\s+home")) return;
+        Player p = e.getPlayer();
+        conf.set(path(p.getUniqueId(), "home"), spot(p.getLocation()));
+        save();
+        awayWork.yards.remove(p.getUniqueId());
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onWorldGroup(org.bukkit.event.player.PlayerChangedWorldEvent e) { regroup(e.getPlayer().getUniqueId(), e.getPlayer().getWorld()); }
 

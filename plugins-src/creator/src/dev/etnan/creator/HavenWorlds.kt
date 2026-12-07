@@ -42,7 +42,7 @@ class HavenWorlds : Listener {
         fun group(home: World, vararg members: World) { instance?.sort(home, *members) }
     }
 
-    private fun isHome(w: World) = !Haven.isHaven(w) && !Pure.isPure(w) && !OneBlock.isOneBlock(w) && w.environment == World.Environment.NORMAL &&
+    private fun isHome(w: World) = !Haven.isHaven(w) && !Pure.isPure(w) && !OneBlock.isOneBlock(w) && !LavaRise.isLava(w) && !WinterGame.isWinter(w) && w.environment == World.Environment.NORMAL &&
         !w.name.endsWith("_nether") && !w.name.endsWith("_the_end")
 
     @EventHandler

@@ -102,6 +102,7 @@ public final class Creator extends JavaPlugin implements Listener {
     private Skins skins;
     private PureGuard pure;
     private XrayGoggles xray;
+    private InvisibilityCloak cloak;
     private File dataFile;
 
     @Override
@@ -138,6 +139,8 @@ public final class Creator extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(goldenChicken, this);
         xray = new XrayGoggles(this);
         getServer().getPluginManager().registerEvents(xray, this);
+        cloak = new InvisibilityCloak(this);                               // mobs do not see who wears it: see InvisibilityCloak.kt
+        getServer().getPluginManager().registerEvents(cloak, this);
         getServer().getPluginManager().registerEvents(new Activity(this), this);   // what the players do, in the server log
         skins = new Skins(this);
         getServer().getPluginManager().registerEvents(skins, this);
@@ -165,7 +168,9 @@ public final class Creator extends JavaPlugin implements Listener {
         theLion = new TheLion(havenMagic, havenWorld, helper);
         new HavenMusic(havenWorld);
         var oneBlock = new OneBlockWorlds(this);                           // worlds with one block in an empty sky: see OneBlock.kt
-        for (Listener l : new Listener[] { havenItems, havenArmor, havenMagic, havenCreatures, havenWorld, havenWorlds, theLion, havenFruit, havenCarpet, teleportals, new WorldNames(), oneBlock })
+        var winter = new WinterWorlds(this);                               // self-sufficient before the winter: see Winter.kt
+        var lava = new LavaWorlds(this);                                   // rising lava, a round game: see LavaRise.kt
+        for (Listener l : new Listener[] { havenItems, havenArmor, havenMagic, havenCreatures, havenWorld, havenWorlds, theLion, havenFruit, havenCarpet, teleportals, new WorldNames(), oneBlock, lava, winter })
             getServer().getPluginManager().registerEvents(l, this);
         pure = new PureGuard(this);                                        // the worlds without cheats: see Pure.kt
         getServer().getPluginManager().registerEvents(pure, this);
@@ -182,6 +187,8 @@ public final class Creator extends JavaPlugin implements Listener {
             theLion.register(r);
             pure.register(r);
             oneBlock.register(r);
+            lava.register(r);
+            winter.register(r);
             r.register("craft", "Crafting table (creator power)", List.of("c"), station("crafting table", p -> p.openWorkbench(null, true)));
             r.register("bigbench", "Big Bench: 5x5 crafting for super tools (creator power)", List.of("bb", "tool_bigbench"), station("Big Bench", bigBench::open));
             r.register("tool_anvil", "Anvil (creator power)", station("anvil", p -> p.openAnvil(null, true)));
@@ -235,6 +242,7 @@ public final class Creator extends JavaPlugin implements Listener {
             glowingCoal.register(r);
             goldenChicken.register(r);
             xray.register(r);
+            cloak.register(r);
             r.register("elevator", "Builds a water elevator N blocks up from where you stand", (BasicCommand) (src, args) -> elevatorCmd(src, args, true));
             r.register("elevatordown", "Builds a water elevator N blocks down (stops above bedrock)", (BasicCommand) (src, args) -> elevatorCmd(src, args, false));
             r.register("grave", "Teleports you to your gravestone (where you last died)", (BasicCommand) (src, args) -> {
@@ -328,7 +336,7 @@ public final class Creator extends JavaPlugin implements Listener {
     }
 
     private boolean has(String power, Player p) {
-        return !Pure.isPure(p.getWorld()) && on.get(power).contains(p.getUniqueId());   // nobody has a power in a world without cheats
+        return !Pure.isPure(p.getWorld()) && !LavaRise.isLava(p.getWorld()) && !WinterGame.isWinter(p.getWorld()) && on.get(power).contains(p.getUniqueId());   // nobody has a power in a world without cheats
     }
 
     private void save() {

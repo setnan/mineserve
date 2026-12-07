@@ -8,6 +8,7 @@ import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.title.Title
 import org.bukkit.Bukkit
 import org.bukkit.Difficulty
+import org.bukkit.GameMode
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.Sound
@@ -24,6 +25,7 @@ import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.block.BlockBreakEvent
 import org.bukkit.event.block.BlockDropItemEvent
+import org.bukkit.event.entity.PlayerDeathEvent
 import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerRespawnEvent
 import org.bukkit.event.world.WorldLoadEvent
@@ -52,7 +54,7 @@ import kotlin.random.Random
  *
  * The blocks stand 50 apart, near enough to see each other's bases. Each block has its own count and goes through
  * the phases on its own. Everybody gets a block of their own the first time they come (the one with the fewest
- * players; with more players than blocks some share), and that is where they land, respawn and are put back. All of
+ * players; with more players than blocks some share), and that is where they land and respawn. Falling out of the world kills you and takes what you carried. All of
  * it is kept in plugins/Creator/oneblock.yml. The world has no nether, end or Haven, and an inventory group of its own.
  */
 object OneBlock {
@@ -68,7 +70,7 @@ object OneBlock {
     @JvmStatic
     fun blocksFor(name: String): Int {
         val n = name.lowercase()
-        if (n.endsWith("_nether") || n.endsWith("_the_end") || n.endsWith("_haven")) return 0
+        if (n.endsWith("_nether") || n.endsWith("_the_end") || n.endsWith("_haven") || LavaRise.named(n) || WinterGame.named(n)) return 0
         val number = Regex("\\d+").find(n)?.value?.toBigInteger()?.min(MOST.toBigInteger())?.toInt() ?: 0
         return if (number > 0) number else if ("one" in n) 1 else 0
     }
@@ -330,13 +332,29 @@ class OneBlockWorlds(private val plugin: JavaPlugin) : Listener {
         }
     }
 
-    /** Falling out of the world is not the end of it: you land on your block again, with what you carry. */
+    /**
+     * Falling out of the world is the end of it: you die, what you carried is gone with you, and you are back on your
+     * block with empty hands. (Only somebody in creative or spectator is simply put back.)
+     */
     private fun rescue(p: Player) {
+        if (p.isDead) return
+        if (p.gameMode == GameMode.SURVIVAL || p.gameMode == GameMode.ADVENTURE) { p.health = 0.0; return }
         p.fallDistance = 0f
         p.velocity = Vector(0, 0, 0)
         p.teleport(OneBlock.top(p.world, home(p, p.world)))
         p.fallDistance = 0f
-        p.sendActionBar(Component.text("Back on the block", NamedTextColor.AQUA))
+    }
+
+    /** Nothing is left of somebody who fell out: no drops, no gravestone, no kept inventory, no levels. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun onDeath(e: PlayerDeathEvent) {
+        val p = e.player
+        if (!OneBlock.isOneBlock(p.world) || p.location.y >= p.world.minHeight) return
+        e.keepInventory = false
+        e.drops.clear()
+        e.keepLevel = false
+        e.droppedExp = 0
+        e.deathMessage(Component.text("${p.name} fell off the block"))
     }
 
     private fun next(w: World, i: Int, b: Block) {
@@ -353,7 +371,24 @@ class OneBlockWorlds(private val plugin: JavaPlugin) : Listener {
                 if (rnd.nextInt(25) == 0) visitor(w, i, phase)
             }
         }
+        lift(w, b)
         bar(w, i)
+    }
+
+    /**
+     * Whoever stood on the old block has begun to fall by the time the new one is there, and somebody inside a block
+     * falls straight through it (a chest is the worst: it is lower than a block). They are put on top of the new one.
+     */
+    private fun lift(w: World, b: Block) {
+        for (p in w.players) {
+            val l = p.location
+            if (l.x < b.x - 0.3 || l.x > b.x + 1.3 || l.z < b.z - 0.3 || l.z > b.z + 1.3) continue
+            if (l.y <= b.y - 1.0 || l.y >= b.y + 1.0) continue
+            l.y = b.y + 1.0
+            p.fallDistance = 0f
+            p.velocity = Vector(0, 0, 0)
+            p.teleport(l)
+        }
     }
 
     private fun pick(blocks: List<Pair<Material, Int>>): Material {

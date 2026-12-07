@@ -634,6 +634,7 @@ final class Orders {
                 core.conf.set(core.path(id, "home"), Helper.spot(l));
                 core.save();
                 core.awayWork.yards.remove(id);
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "execute as " + p.getName() + " at @s run function supermann:home_save");   // /home goes here too
                 core.say(p, "Got it, this is home. I bring my things to the chests here.");
             }
             case "home" -> {
