@@ -55,7 +55,7 @@ services:
       SECRET_KEY: ${PLAYIT_SECRET_KEY}
 
   # Serves the resource pack (data/resourcepack/, built by ./mc.sh heads) on port 8080.
-  # The server points clients here via RESOURCE_PACK in .env. Outside the home network you need a playit tunnel for it.
+  # Players download the pack from the GitHub release (RESOURCE_PACK in .env, uploaded by heads.py); this copy is for testing at home.
   pack:
     image: nginx:alpine
     container_name: mc-pack

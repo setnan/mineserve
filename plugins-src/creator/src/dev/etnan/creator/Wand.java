@@ -65,7 +65,7 @@ import org.bukkit.util.Vector;
 
 /**
  * Magic Wand: a craftable wand (blaze rods, diamonds, eye of ender) with spells chosen by /wand <spell> (alias /wa).
- * Right-click casts, sneak + right-click cycles to the next spell. The tip colour follows the spell
+ * Right-click casts, sneak + right-click opens the spell grid (most used first), sneak + scroll steps through the spells. The tip colour follows the spell
  * (custom_model_data strings "magic_wand" + spell name, models in resourcepack-extra from wand_pack.py).
  * Wands from the old Skaper plugin (Norwegian spell names, skaper:stav keys) are converted on join.
  */
@@ -79,9 +79,13 @@ final class Wand implements Listener {
     private final Rift rift;
     private Statue statue;
     private final NamespacedKey statueKey, elementKey;
+    private final NamespacedKey skinKey;
+    private MobSkin mobSkin;
+    private MobFun mobFun;
     private Elementals elementals;
     private final Soar soar;
     private MobEgg mobEgg;
+    private Pocket pocket;
     private Transform transform;
     private final NamespacedKey itemKey, treeKey, landKey;
     private Landform landform;
@@ -89,6 +93,7 @@ final class Wand implements Listener {
     private final NamespacedKey fallKey, radiusKey, seasonKey, bridgeKey;
     private Terrain terrain;
     private Wonders wonders;
+    private SpellMenu spellMenu;
     private final Clones clones;
     private final WandMobs mobs;
     private static final NamespacedKey OLD_TAG = new NamespacedKey("skaper", "stav"), OLD_MODE = new NamespacedKey("skaper", "stav_modus"),
@@ -112,6 +117,7 @@ final class Wand implements Listener {
         sp("outfit", "Gives the villager you point at the next look (plains, desert, jungle, savanna, snow, swamp, taiga)");
         sp("big", "Makes what you point at bigger (up to 3×): more health, hits harder, drops and gives more (a giant sheep gives lots of wool)");
         sp("small", "Makes what you point at smaller (down to ¼): less health, weaker hits, drops and gives less");
+        sp("normal", "Gives what you point at its normal size again (after big or small); at nothing: you");
         sp("blink", "Teleports you up to 15 blocks forward");
         sp("lift", "What you point at floats up");
         sp("fetch", "Pulls what you point at to you");
@@ -154,6 +160,11 @@ final class Wand implements Listener {
         sp("storm", "Lightning where you point and a short storm around it (/wa radius <n>)");
         sp("aurora", "Northern lights over you for two minutes");
         sp("stairs", "Point at a mountainside: a staircase cut up into it, with torches");
+        sp("roof", "Point at the wall of a house: a gable roof of stairs of the same wood or stone, with overhang and gable ends");
+        sp("path", "Point far away: a path from you to there that follows the land, with steps, plank bridges and lanterns");
+        sp("cozy", "Point into a dark cave or bare room: a home, different each time and after its size: lights, furniture, beds, a garden and a tree (/wa radius <n>, at least 12)");
+        sp("harvest", "Ripe crops around you are picked and planted again, berries, melons, pumpkins, cane: all into your inventory (/wa radius <n>)");
+        sp("pocket", "Point at a place: it shrinks into your pocket, houses, chests and animals too (/wa radius <n>). Right-click the ground with the pocket to set it up there");
         sp("forest", "A whole forest fit for the biome, twice the radius (/wa radius <n>)");
         sp("garden", "A fenced garden with rows of crops, water, a path and a gate (/wa radius <n>)");
         sp("reef", "Point at the sea floor: a coral reef with fans, pickles, kelp and tropical fish (/wa radius <n>)");
@@ -169,8 +180,14 @@ final class Wand implements Listener {
         sp("egg", "The mob you point at becomes a spawn egg to pick up; right-click a block with it to let that very mob out");
         sp("soar", "Fly as with an elytra: right-click shoots you where you look like a rocket, glide and steer by looking, sneak to drop");
         sp("element", "Turns the mob you point at into water, fire, wood, ice, earth or air, with the powers of it (/wa element <kind>); again to undo");
+        sp("scare", "Every mob that can see you is scared stiff of you and runs for its life for 15 s");
+        sp("dance", "The mobs around you dance for 12 s: they spin, hop and the notes fly");
+        sp("conga", "The mobs around you line up behind you and follow you in a long line for 30 s");
+        sp("pinata", "The mob you point at floats up, spins and goes POFF in confetti; what it drops lies scattered on the ground");
+        sp("bounce", "The mobs around you bounce like rubber balls for 10 s");
+        sp("skin", "The mob you point at looks like a person with a skin, and goes on being itself (/wa skin <name>); again to take it off");
         sp("statue", "Turns the mob you point at into a statue of stone, gold, ice … (/wa statue <block>); cast it on a statue to wake it");
-        sp("home", "Opens a way home for 2 s: walk through and you are at your home from /save home (or your bed)");
+        sp("home", "Opens a way home for 2 s: walk through and you are at your home in this world, where most of the chests you placed here stand (or your bed here)");
         sp("rift", "Opens a window to the nether, the end, Haven or the overworld for 5 s: walk through (/wa rift <place>)");
         sp("biome", "The land where you point becomes a biome: colours, ground and plants (/wa biome <name>)");
         sp("grow", "Plants, flowers and trees grow where you point, as the biome has them; crops ripen, saplings become trees");
@@ -228,8 +245,10 @@ final class Wand implements Listener {
         possession = new Possession(plugin);
         apport = new Apport(plugin);
         rift = new Rift(plugin);
+        Bukkit.getPluginManager().registerEvents(rift, plugin);
         soar = new Soar(plugin, pl -> isWand(pl.getInventory().getItemInMainHand()));
         Bukkit.getPluginManager().registerEvents(soar, plugin);
+        skinKey = new NamespacedKey(plugin, "wand_skin");             // the skin mobs get
         statueKey = new NamespacedKey(plugin, "wand_statue");        // the block statues are made of
         elementKey = new NamespacedKey(plugin, "wand_element");      // what the element spell makes
         itemKey = new NamespacedKey(plugin, "wand_item");            // what the item spell makes
@@ -250,7 +269,25 @@ final class Wand implements Listener {
         landform = new Landform(plugin, mobs::petLoaded);
         terrain = new Terrain(plugin);
         wonders = new Wonders(plugin, terrain);
+        pocket = new Pocket(plugin, terrain);
+        mobSkin = new MobSkin(plugin);
+        mobFun = new MobFun(plugin, e -> possession.isBody(e) || statue.isPart(e) || mobSkin.isFigure(e));
+        Bukkit.getPluginManager().registerEvents(mobFun, plugin);
+        Bukkit.getPluginManager().registerEvents(mobSkin, plugin);
+        Bukkit.getPluginManager().registerEvents(pocket, plugin);
         Bukkit.getPluginManager().registerEvents(mobEgg, plugin);
+        spellMenu = new SpellMenu(() -> {
+            Map<String, String> m = new LinkedHashMap<>();
+            SPELLS.forEach((k, v) -> m.put(k, (String) v[0]));
+            return m;
+        }, pl -> { ItemStack h = pl.getInventory().getItemInMainHand(); return isWand(h) ? modeOf(h) : null; }, (pl, sp) -> { choose(pl, sp); return kotlin.Unit.INSTANCE; }, this::usesOf,
+                this::optionsFor, (pl, sp, args) -> {
+                    if (!isWand(pl.getInventory().getItemInMainHand())) { pl.sendMessage("Hold the wand to choose."); return kotlin.Unit.INSTANCE; }
+                    setMode(pl.getInventory().getItemInMainHand(), sp);
+                    pl.performCommand("wand " + args);
+                    return kotlin.Unit.INSTANCE;
+                }, new NamespacedKey(plugin, "wand_stars"));
+        Bukkit.getPluginManager().registerEvents(spellMenu, plugin);
         elementals = new Elementals(plugin, statue);
         Bukkit.getPluginManager().registerEvents(elementals, plugin);
         Bukkit.getPluginManager().registerEvents(mobs, plugin);
@@ -289,6 +326,7 @@ final class Wand implements Listener {
         String place = m.getPersistentDataContainer().get(apportKey, PersistentDataType.STRING);
         String to = m.getPersistentDataContainer().getOrDefault(riftKey, PersistentDataType.STRING, "nether");
         String stone = m.getPersistentDataContainer().getOrDefault(statueKey, PersistentDataType.STRING, Statue.DEFAULT);
+        String skn = m.getPersistentDataContainer().getOrDefault(skinKey, PersistentDataType.STRING, MobSkin.DEFAULT);
         String elem = m.getPersistentDataContainer().getOrDefault(elementKey, PersistentDataType.STRING, Elementals.DEFAULT);
         String itm = m.getPersistentDataContainer().getOrDefault(itemKey, PersistentDataType.STRING, Transform.DEFAULT_ITEM);
         String tre = m.getPersistentDataContainer().getOrDefault(treeKey, PersistentDataType.STRING, "auto");
@@ -298,7 +336,7 @@ final class Wand implements Listener {
         String sea = m.getPersistentDataContainer().getOrDefault(seasonKey, PersistentDataType.STRING, "winter");
         String brg = m.getPersistentDataContainer().getOrDefault(bridgeKey, PersistentDataType.STRING, "stone");
         String shown = mode.equals("season") ? mode + " (" + sea + ", radius " + rad + ")" : mode.equals("bridge") ? mode + " (" + brg + ")"
-                : Terrain.Companion.getSIZED().contains(mode) || Wonders.Companion.getSIZED().contains(mode) ? mode + " (radius " + rad + ")" : mode.equals("waterfall") ? mode + " (" + fall.replace(":", ", ") + " wide)" : mode.equals("land") ? mode + " (" + lnd + ")" : mode.equals("item") ? mode + " (" + itm + ")" : mode.equals("tree") ? mode + " (" + tre + ")" : mode.equals("element") ? mode + " (" + elem + ")" : mode.equals("statue") ? mode + " (" + stone + ")" : mode.equals("rift") ? mode + " (" + to + ")" : mode.equals("biome") ? mode + " (" + biomeOf(m) + ")" : mode.equals("apport") ? mode + " (" + (place == null ? "no place chosen" : place) + ")" : mode;
+                : Terrain.Companion.getSIZED().contains(mode) || Wonders.Companion.getSIZED().contains(mode) ? mode + " (radius " + rad + ")" : mode.equals("waterfall") ? mode + " (" + fall.replace(":", ", ") + " wide)" : mode.equals("land") ? mode + " (" + lnd + ")" : mode.equals("item") ? mode + " (" + itm + ")" : mode.equals("tree") ? mode + " (" + tre + ")" : mode.equals("element") ? mode + " (" + elem + ")" : mode.equals("statue") ? mode + " (" + stone + ")" : mode.equals("skin") ? mode + " (" + skn + ")" : mode.equals("rift") ? mode + " (" + to + ")" : mode.equals("biome") ? mode + " (" + biomeOf(m) + ")" : mode.equals("apport") ? mode + " (" + (place == null ? "no place chosen" : place) + ")" : mode;
         m.lore(List.of(
                 Component.text("Spell: " + shown, NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false),
                 Component.text((String) SPELLS.get(mode)[0], NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
@@ -393,6 +431,10 @@ final class Wand implements Listener {
                 if (args.length >= 1 && args[0].equalsIgnoreCase("give")) { give(src, args.length > 1 ? args[1] : null); return; }
                 if (!(src.getExecutor() instanceof Player p)) { src.getSender().sendMessage("Must be run by a player"); return; }
                 if (args.length >= 1 && args[0].equalsIgnoreCase("undo")) { undo(p); return; }
+                if (args.length >= 1 && args[0].equalsIgnoreCase("menu")) {
+                    if (!isWand(p.getInventory().getItemInMainHand())) { p.sendMessage("Hold the wand first."); return; }
+                    spellMenu.open(p); return;
+                }
                 ItemStack w = p.getInventory().getItemInMainHand();
                 if (args.length == 0 || !isWand(w)) {
                     if (!isWand(w)) p.sendMessage("Hold the Magic Wand in your hand. Recipe: _ diamond eye_of_ender / _ blaze_rod diamond / blaze_rod _ _.");
@@ -476,6 +518,18 @@ final class Wand implements Listener {
                     p.sendActionBar(Component.text("Magic Wand: " + k + " elementals", NamedTextColor.GOLD));
                     return;
                 }
+                if (args[0].equalsIgnoreCase("skin") && args.length >= 2) {
+                    String k = args[1];
+                    String found = null;
+                    for (String n : mobSkin.names()) if (n.equalsIgnoreCase(k)) found = n;
+                    if (found == null) { p.sendMessage("No skin called \"" + k + "\". Press Tab for the skins (from skins/ and the players online)."); return; }
+                    ItemMeta m = w.getItemMeta();
+                    m.getPersistentDataContainer().set(skinKey, PersistentDataType.STRING, found);
+                    w.setItemMeta(m);
+                    setMode(w, "skin");
+                    p.sendActionBar(Component.text("Magic Wand: mobs get the skin " + found, NamedTextColor.GOLD));
+                    return;
+                }
                 if (args[0].equalsIgnoreCase("statue") && args.length >= 2) {
                     String b = args[1].toLowerCase(Locale.ROOT).replace("minecraft:", "");
                     if (Statue.Companion.material(b) == null) { p.sendMessage("\"" + args[1] + "\" is not a block a statue can be made of. Press Tab for suggestions."); return; }
@@ -532,6 +586,7 @@ final class Wand implements Listener {
                 if (args.length == 2 && args[0].equalsIgnoreCase("item")) return Transform.Companion.getITEMS().stream().filter(n -> n.startsWith(q)).limit(200).toList();
                 if (args.length == 2 && args[0].equalsIgnoreCase("tree")) return Transform.Companion.getTREES().stream().filter(n -> n.startsWith(q)).toList();
                 if (args.length == 2 && args[0].equalsIgnoreCase("element")) return Elementals.Companion.getKINDS().stream().filter(n -> n.startsWith(q)).toList();
+                if (args.length == 2 && args[0].equalsIgnoreCase("skin")) return mobSkin.names().stream().filter(n -> n.toLowerCase(Locale.ROOT).startsWith(q)).toList();
                 if (args.length == 2 && args[0].equalsIgnoreCase("statue"))
                     return (q.isEmpty() ? Statue.Companion.getSUGGESTED() : Statue.Companion.getBLOCKS()).stream().filter(n -> n.startsWith(q)).toList();
                 if (args.length == 2 && args[0].equalsIgnoreCase("rift")) return Rift.Companion.getPLACES().stream().filter(n -> n.startsWith(q)).toList();
@@ -582,11 +637,80 @@ final class Wand implements Listener {
         Player t = name != null ? Bukkit.getPlayerExact(name) : src.getExecutor() instanceof Player p ? p : null;
         if (t == null) { src.getSender().sendMessage(name == null ? "Usage: givewand <player>" : "Could not find " + name); return; }
         t.getInventory().addItem(item("floor"));
-        t.sendMessage("You got a Magic Wand! /wa <spell> chooses, right-click casts, sneak + right-click switches.");
+        t.sendMessage("You got a Magic Wand! /wa <spell> chooses, right-click casts, sneak + right-click opens the spell grid, sneak + scroll steps.");
         if (!t.equals(src.getSender())) src.getSender().sendMessage("Gave " + t.getName() + " a Magic Wand.");
     }
 
     // --- Casting ------------------------------------------------------------------------------------
+
+    /** The choices of a spell for the menu: [value, the /wa arguments that choose it, "1" if the wand in hand has it now]. */
+    private List<String[]> optionsFor(Player p, String spell) {
+        ItemStack h = p.getInventory().getItemInMainHand();
+        var pdc = isWand(h) ? h.getItemMeta().getPersistentDataContainer() : null;
+        java.util.function.BiFunction<NamespacedKey, String, String> now = (k, d) -> pdc == null ? d : pdc.getOrDefault(k, PersistentDataType.STRING, d);
+        List<String[]> out = new ArrayList<>();
+        java.util.function.BiConsumer<Collection<String>, String> each = (vals, cur) -> {
+            for (String v : vals) out.add(new String[]{v, spell + " " + v, v.equals(cur) ? "1" : "0"});
+        };
+        switch (spell) {
+            case "biome" -> each.accept(nature.biomeNames(), isWand(h) ? biomeOf(h.getItemMeta()) : "");
+            case "item" -> each.accept(Transform.Companion.getITEMS(), now.apply(itemKey, Transform.DEFAULT_ITEM));
+            case "tree" -> each.accept(Transform.Companion.getTREES(), now.apply(treeKey, "auto"));
+            case "land" -> each.accept(Landform.Companion.getKINDS(), now.apply(landKey, Landform.DEFAULT));
+            case "element" -> each.accept(Elementals.Companion.getKINDS(), now.apply(elementKey, Elementals.DEFAULT));
+            case "rift" -> each.accept(rift.places(p.getWorld()), now.apply(riftKey, "nether"));
+            case "apport" -> each.accept(apport.names(p), now.apply(apportKey, ""));
+            case "season" -> each.accept(Terrain.Companion.getSEASONS(), now.apply(seasonKey, "winter"));
+            case "bridge" -> each.accept(Terrain.Companion.getBRIDGES(), now.apply(bridgeKey, "stone"));
+            case "skin" -> each.accept(mobSkin.names(), now.apply(skinKey, MobSkin.DEFAULT));
+            case "statue" -> {
+                List<String> all = new ArrayList<>(Statue.Companion.getSUGGESTED());
+                for (String b : Statue.Companion.getBLOCKS()) if (!all.contains(b)) all.add(b);
+                each.accept(all, now.apply(statueKey, Statue.DEFAULT));
+            }
+            case "waterfall" -> {
+                String cur = now.apply(fallKey, "water:9");
+                for (String f : List.of("water", "lava")) for (String wd : List.of("5", "9", "15", "25", "32"))
+                    out.add(new String[]{f + " " + wd, "waterfall " + f + " " + wd, (f + ":" + wd).equals(cur) ? "1" : "0"});
+            }
+            default -> { }
+        }
+        if (Terrain.Companion.getSIZED().contains(spell) || Wonders.Companion.getSIZED().contains(spell)) {
+            int r = pdc == null ? Terrain.DEFAULT_RADIUS : pdc.getOrDefault(radiusKey, PersistentDataType.INTEGER, Terrain.DEFAULT_RADIUS);
+            for (int n : new int[]{3, 5, 8, 12, 16, 20, 24}) out.add(new String[]{"radius " + n, "radius " + n, n == r ? "1" : "0"});
+        }
+        return out;
+    }
+
+    /** How often p has cast each spell, kept on the player ("floor=12;tree=3"). */
+    private Map<String, Integer> usesOf(Player p) {
+        Map<String, Integer> m = new HashMap<>();
+        String s = p.getPersistentDataContainer().get(new NamespacedKey(plugin, "wand_uses"), PersistentDataType.STRING);
+        if (s == null || s.isEmpty()) return m;
+        for (String part : s.split(";")) {
+            int i = part.indexOf('=');
+            if (i > 0) try { m.put(part.substring(0, i), Integer.parseInt(part.substring(i + 1))); } catch (NumberFormatException ignored) { }
+        }
+        return m;
+    }
+
+    private void countUse(Player p, String spell) {
+        Map<String, Integer> m = usesOf(p);
+        m.merge(spell, 1, Integer::sum);
+        StringBuilder b = new StringBuilder();
+        m.forEach((k, v) -> { if (b.length() > 0) b.append(';'); b.append(k).append('=').append(v); });
+        p.getPersistentDataContainer().set(new NamespacedKey(plugin, "wand_uses"), PersistentDataType.STRING, b.toString());
+    }
+
+    /** The spell menu chose a spell for the wand in hand. */
+    private void choose(Player p, String spell) {
+        ItemStack h = p.getInventory().getItemInMainHand();
+        if (!isWand(h)) { p.sendMessage("Hold the wand to choose a spell."); return; }
+        setMode(h, spell);
+        p.sendActionBar(Component.text(spell.toUpperCase(Locale.ROOT), NamedTextColor.GOLD, TextDecoration.BOLD)
+                .append(Component.text(" – " + SPELLS.get(spell)[0], NamedTextColor.GOLD)));
+        p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.5f);
+    }
 
     @EventHandler
     public void onUse(PlayerInteractEvent e) {
@@ -607,7 +731,7 @@ final class Wand implements Listener {
 
     private void use(Player p, ItemStack w) {
         String mode = modeOf(w);
-        if (p.isSneaking()) { step(p, w, 1); return; }
+        if (p.isSneaking()) { spellMenu.open(p); return; }        // sneak + right-click: the spell grid
         tryCast(p, mode);
     }
 
@@ -637,7 +761,8 @@ final class Wand implements Listener {
     }
 
     /**
-     * Sneak + scroll while holding the wand changes the spell (down = next, up = back) and keeps the wand in hand.
+     * Sneak + scroll while holding the wand goes through the choices of its spell (down = next, up = back), or, for a
+     * spell with no choices, changes the spell; the wand stays in hand.
      * While soaring, scroll without sneaking sets the speed (up = faster).
      */
     @EventHandler(ignoreCancelled = true)
@@ -652,7 +777,34 @@ final class Wand implements Listener {
         if (Math.abs(d) != 1) return;                           // a number key, not the wheel: the slot changes as usual
         e.setCancelled(true);
         if (flying && !p.isSneaking()) soar.changeSpeed(p, d > 0 ? -1 : 1);   // soaring: wheel up = faster
-        else step(p, w, d > 0 ? 1 : -1);
+        else if (!stepOption(p, w, d > 0 ? 1 : -1)) step(p, w, d > 0 ? 1 : -1);
+    }
+
+    /**
+     * Sneak + scroll on a spell with choices goes through its choices (statue: the stones, skin: the skins, tree: the
+     * trees …; a spell whose only choice is its size: the radius). False when the spell has none.
+     */
+    private boolean stepOption(Player p, ItemStack w, int dir) {
+        String mode = modeOf(w);
+        List<String[]> all = optionsFor(p, mode);
+        List<String[]> opts = new ArrayList<>();
+        for (String[] o : all) if (!o[0].startsWith("radius ")) opts.add(o);
+        if (mode.equals("statue")) opts.removeIf(o -> !Statue.Companion.getSUGGESTED().contains(o[0]));
+        if (opts.isEmpty()) opts = all;
+        if (opts.isEmpty()) return false;
+        int n = opts.size();
+        int i = 0;
+        for (int k = 0; k < n; k++) if ("1".equals(opts.get(k)[2])) { i = Math.floorMod(k + dir, n); break; }
+        String[] o = opts.get(i);
+        p.performCommand("wand " + o[1]);
+        java.util.function.Function<String[], String> label = x -> x[0].replace('_', ' ');
+        p.sendActionBar(Component.text(mode + ":  ", NamedTextColor.GRAY)
+                .append(Component.text("◀ " + label.apply(opts.get(Math.floorMod(i - 1, n))) + "   ", NamedTextColor.GRAY))
+                .append(Component.text(label.apply(o).toUpperCase(Locale.ROOT), NamedTextColor.GOLD, TextDecoration.BOLD))
+                .append(Component.text("   " + label.apply(opts.get((i + 1) % n)) + " ▶", NamedTextColor.GRAY))
+                .append(Component.text("   " + (i + 1) + "/" + n, NamedTextColor.DARK_GRAY)));
+        p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, 1.2f + 0.6f * i / Math.max(1, n));
+        return true;
     }
 
     /** Casts with effects and error handling (right-click and /clones). No cooldown. */
@@ -666,6 +818,7 @@ final class Wand implements Listener {
             ok = false;
         }
         if (ok) {
+            countUse(p, mode);                                   // the menu puts the most used first
             Location eye = p.getEyeLocation();
             p.getWorld().spawnParticle(Particle.FLAME, eye.add(eye.getDirection().multiply(0.8)), 6, 0.1, 0.1, 0.1, 0.02);
             p.playSound(p.getLocation(), Sound.ENTITY_EVOKER_CAST_SPELL, 0.6f, 1.4f);
@@ -689,7 +842,7 @@ final class Wand implements Listener {
 
     private LivingEntity living(Player p, double range, boolean players) {
         RayTraceResult r = p.getWorld().rayTraceEntities(p.getEyeLocation(), p.getEyeLocation().getDirection(), range, 0.4,
-                e -> e != p && !possession.isBody(e) && e instanceof LivingEntity && (players || !(e instanceof Player)));
+                e -> e != p && !possession.isBody(e) && !mobSkin.isFigure(e) && !statue.isPart(e) && e instanceof LivingEntity && (players || !(e instanceof Player)));
         if (r == null || r.getHitEntity() == null) return null;
         RayTraceResult wall = blockHit(p, range);
         if (wall != null && wall.getHitPosition().distanceSquared(p.getEyeLocation().toVector())
@@ -698,11 +851,11 @@ final class Wand implements Listener {
     }
 
     private static final Set<String> AT_SOMETHING = Set.of("friendly", "hostile", "outfit", "big", "small", "lift", "fetch", "freeze",
-            "disarm", "duplicate", "variant", "gold", "zombify", "tame", "ally", "pet", "ride", "possess", "apport", "statue", "element", "egg", "item", "tree", "land");
+            "disarm", "duplicate", "variant", "gold", "zombify", "tame", "ally", "pet", "ride", "possess", "apport", "statue", "skin", "pinata", "element", "egg", "item", "tree", "land");
 
     private boolean cast(Player p, String mode) {
         if (AT_SOMETHING.contains(mode)) {                     // pointed at the Lion: nothing happens
-            RayTraceResult r = p.getWorld().rayTraceEntities(p.getEyeLocation(), p.getEyeLocation().getDirection(), 32, 0.6, e -> e != p && !possession.isBody(e));
+            RayTraceResult r = p.getWorld().rayTraceEntities(p.getEyeLocation(), p.getEyeLocation().getDirection(), 32, 0.6, e -> e != p && !possession.isBody(e) && !mobSkin.isFigure(e));
             if (r != null && r.getHitEntity() != null && beyond(p, r.getHitEntity())) return false;
             if (r != null && r.getHitEntity() != null && (mode.equals("disarm") || mode.equals("ride") || mode.equals("fetch"))) {
                 String role = r.getHitEntity().getPersistentDataContainer().get(new NamespacedKey(plugin, "haven_role"), PersistentDataType.STRING);
@@ -758,6 +911,19 @@ final class Wand implements Listener {
                 p.sendActionBar(Component.text(String.format(Locale.ROOT, "Size: %.2f×", v), NamedTextColor.GOLD));
                 return true;
             }
+            case "normal": {
+                LivingEntity t = living(p, 32, true);
+                if (t == null) t = p;
+                AttributeInstance a = t.getAttribute(Attribute.SCALE);
+                if (a == null) return false;
+                if (Math.abs(a.getBaseValue() - 1.0) < 0.01) { p.sendActionBar(Component.text(t == p ? "You are your normal size" : "It is its normal size already", NamedTextColor.GRAY)); return false; }
+                a.setBaseValue(1.0);
+                mobs.sizeHealth(t, 1.0);
+                t.getWorld().spawnParticle(Particle.WITCH, t.getLocation().add(0, t.getHeight() / 2, 0), 30, 0.4, 0.6, 0.4, 0);
+                t.getWorld().playSound(t.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 1f);
+                p.sendActionBar(Component.text(t == p ? "You are your normal size again" : "Normal size again", NamedTextColor.GOLD));
+                return true;
+            }
             case "blink": {
                 Location eye = p.getEyeLocation();
                 Vector dir = eye.getDirection();
@@ -781,7 +947,7 @@ final class Wand implements Listener {
             }
             case "fetch": {
                 RayTraceResult r = p.getWorld().rayTraceEntities(p.getEyeLocation(), p.getEyeLocation().getDirection(), 32, 0.6,
-                        e -> e != p && !possession.isBody(e) && !(e instanceof Player));
+                        e -> e != p && !possession.isBody(e) && !mobSkin.isFigure(e) && !(e instanceof Player));
                 if (r == null || r.getHitEntity() == null) return miss(p);
                 Entity t = r.getHitEntity();
                 if (beyond(p, t)) return false;
@@ -857,6 +1023,10 @@ final class Wand implements Listener {
                         p.getInventory().getItemInMainHand().getItemMeta().getPersistentDataContainer().get(apportKey, PersistentDataType.STRING),
                         e -> possession.isBody(e));
             case "soar": return soar.cast(p);
+            case "scare": case "dance": case "conga": case "bounce": return mobFun.cast(p, mode);
+            case "pinata": return mobFun.pinata(p, living(p, 32, false));
+            case "pocket": return pocket.cast(p, p.getInventory().getItemInMainHand().getItemMeta().getPersistentDataContainer()
+                    .getOrDefault(radiusKey, PersistentDataType.INTEGER, Terrain.DEFAULT_RADIUS));
             case "egg": return mobEgg.cast(p, living(p, 32, false), e -> possession.isBody(e));
             case "flatten": case "canyon": case "cave": case "crater": case "river": case "island": case "volcano":
             case "erode": case "season": case "ore": case "raise": case "lower": case "bridge": case "split": {
@@ -868,7 +1038,8 @@ final class Wand implements Listener {
                 return true;
             }
             case "storm": case "aurora": case "stairs": case "forest": case "garden": case "reef": case "meadow":
-            case "gravity": case "antigravity": case "time": case "glow": case "unglow": case "herd": case "warm": case "cold": {
+            case "gravity": case "antigravity": case "time": case "glow": case "unglow": case "herd": case "warm": case "cold":
+            case "roof": case "path": case "harvest": case "cozy": {
                 int rr = p.getInventory().getItemInMainHand().getItemMeta().getPersistentDataContainer()
                         .getOrDefault(radiusKey, PersistentDataType.INTEGER, Terrain.DEFAULT_RADIUS);
                 List<Object[]> u = wonders.cast(p, mode, rr, mode.equals("herd") ? living(p, 48, false) : null);
@@ -904,6 +1075,9 @@ final class Wand implements Listener {
             case "element":
                 return elementals.cast(p, living(p, 32, false), p.getInventory().getItemInMainHand().getItemMeta().getPersistentDataContainer()
                         .getOrDefault(elementKey, PersistentDataType.STRING, Elementals.DEFAULT));
+            case "skin":
+                return mobSkin.cast(p, living(p, 32, false), p.getInventory().getItemInMainHand().getItemMeta().getPersistentDataContainer()
+                        .getOrDefault(skinKey, PersistentDataType.STRING, MobSkin.DEFAULT));
             case "statue":
                 return statue.cast(p, living(p, 32, false), p.getInventory().getItemInMainHand().getItemMeta().getPersistentDataContainer()
                         .getOrDefault(statueKey, PersistentDataType.STRING, Statue.DEFAULT), e -> possession.isBody(e));
@@ -1310,6 +1484,8 @@ final class Wand implements Listener {
 
     void shutdown() {
         clones.shutdown();
+        if (mobSkin != null) mobSkin.shutdown();
+        if (mobFun != null) mobFun.shutdown();
         mobs.shutdown();
         possession.releaseAll();
         if (elementals != null) elementals.shutdown();

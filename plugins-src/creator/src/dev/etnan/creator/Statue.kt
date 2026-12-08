@@ -20,6 +20,13 @@ import org.bukkit.entity.Bat
 import org.bukkit.entity.Bee
 import org.bukkit.entity.BlockDisplay
 import org.bukkit.entity.Camel
+import org.bukkit.entity.Cat
+import org.bukkit.entity.Chicken
+import org.bukkit.entity.Cow
+import org.bukkit.entity.Frog
+import org.bukkit.entity.Mannequin
+import org.bukkit.entity.Pig
+import org.bukkit.entity.Wolf
 import org.bukkit.entity.EnderDragon
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Fish
@@ -120,8 +127,13 @@ class Statue(private val plugin: JavaPlugin, private val woke: Consumer<Entity>)
         val volume = parts.sumOf { (it[3] * it[4] * it[5]).toDouble() }
         val exact = maxOf(1.0, Math.round(volume / (size * size * size)).toDouble()) * size * size * size
         val blocks = exact.toInt() + if (kotlin.random.Random.nextDouble() < exact - exact.toInt()) 1 else 0
+        val carvedLook = look(mat)
+        val nearest = carvedLook != null && carvedLook != mat.name.lowercase()
+        val skin = pdc.get(NamespacedKey(plugin, "mob_skin"), PersistentDataType.STRING)
         m.remove()
-        for (part in parts) {
+        // its own look (or its skin's) carved in stone where the resource pack and datapack have it; else blocks
+        val carved = carvedLook != null && carve(m, skin, bytes, at, carvedLook, id)
+        if (!carved) for (part in parts) {
             at.world.spawn(at, BlockDisplay::class.java) { d ->
                 d.block = data(mat, part)
                 d.transformation = Transformation(Vector3f(part[0] - part[3] / 2, part[1], part[2] - part[5] / 2), AxisAngle4f(),
@@ -141,7 +153,9 @@ class Statue(private val plugin: JavaPlugin, private val woke: Consumer<Entity>)
         at.world.spawnParticle(Particle.BLOCK, at.clone().add(0.0, h / 2.0, 0.0), 60, w / 2.0, h / 2.0, w / 2.0, 0.0, mat.createBlockData())
         at.world.playSound(at, Sound.BLOCK_STONE_PLACE, 1f, 0.7f)
         at.world.playSound(at, Sound.ENTITY_EVOKER_CAST_SPELL, 0.6f, 0.8f)
-        bar(p, "A ${mat.name.lowercase().replace('_', ' ')} statue. Cast statue on it again to wake it.", true)
+        bar(p, "A ${mat.name.lowercase().replace('_', ' ')} statue" +
+            (if (carved && nearest) ", its look carved in ${carvedLook!!.replace('_', ' ')} (the nearest of the carved stones)" else "") +
+            ". Cast statue on it again to wake it.", true)
         return true
     }
 
@@ -149,9 +163,10 @@ class Statue(private val plugin: JavaPlugin, private val woke: Consumer<Entity>)
     private fun crumble(i: Interaction) {
         val id = i.persistentDataContainer.get(idKey, PersistentDataType.STRING)
         val at = i.location
+        val mat = Material.matchMaterial(i.persistentDataContainer.get(matKey, PersistentDataType.STRING) ?: "STONE") ?: Material.STONE
         for (e in at.world.getNearbyEntities(at, 8.0, 8.0, 8.0))
-            if (e is BlockDisplay && e.persistentDataContainer.get(idKey, PersistentDataType.STRING) == id) {
-                at.world.spawnParticle(Particle.BLOCK, e.location.add(0.0, 0.5, 0.0), 20, 0.4, 0.4, 0.4, 0.0, e.block)
+            if (e !is Interaction && e.persistentDataContainer.get(idKey, PersistentDataType.STRING) == id) {
+                at.world.spawnParticle(Particle.BLOCK, e.location.add(0.0, 0.5, 0.0), 20, 0.4, 0.4, 0.4, 0.0, (e as? BlockDisplay)?.block ?: mat.createBlockData())
                 e.remove()
             }
         i.remove()
@@ -161,7 +176,7 @@ class Statue(private val plugin: JavaPlugin, private val woke: Consumer<Entity>)
     /** Hitting a statue mines it: after enough hits it breaks into blocks, and the mob inside is gone. */
     @EventHandler(ignoreCancelled = true)
     fun onHit(e: PrePlayerAttackEntityEvent) {
-        val i = e.attacked as? Interaction ?: return
+        val i = (e.attacked as? Interaction ?: interactionOf(e.attacked)) ?: return
         val pdc = i.persistentDataContainer
         if (!pdc.has(mobKey)) return
         e.isCancelled = true
@@ -205,6 +220,97 @@ class Statue(private val plugin: JavaPlugin, private val woke: Consumer<Entity>)
         bar(p, "It woke up!", true)
         return true
     }
+
+    // --- The carved figure: the mob's own look, or its skin, in stone (statue_pack.py) -----------------------
+
+    /** The blocks the looks are carved in (textures/entity/statue/<block>/ and the variants statue_<block>_*): the
+     *  opaque suggestions, the same list as LOOKS in statue_pack.py. */
+    private val looks: List<Pair<String, Material>> by lazy {
+        SUGGESTED.mapNotNull { Material.matchMaterial(it) }.filter { it.isOccluding }.map { it.name.lowercase() to it }
+    }
+
+    /** The carved look nearest in colour to mat, or null for see-through blocks (glass, ice: those stay blocks). */
+    private fun look(mat: Material): String? {
+        if (!mat.isOccluding) return null
+        looks.firstOrNull { it.second == mat }?.let { return it.first }
+        val c = mat.createBlockData().mapColor
+        return looks.minByOrNull { (_, m) ->
+            val d = m.createBlockData().mapColor
+            (c.red - d.red) * (c.red - d.red) + (c.green - d.green) * (c.green - d.green) + (c.blue - d.blue) * (c.blue - d.blue)
+        }!!.first
+    }
+
+    /** A statue variant (supermann:statue_<look>_<variant>) of the variant cur, if the datapack has it. */
+    private fun <T : org.bukkit.Keyed> variant(reg: io.papermc.paper.registry.RegistryKey<T>, cur: T, look: String): T? =
+        io.papermc.paper.registry.RegistryAccess.registryAccess().getRegistry(reg).get(NamespacedKey("supermann", "statue_${look}_${cur.key.key}"))
+
+    /** Makes the carved figure of m (already gone) at at; false if there is none for it. */
+    private fun carve(m: Mob, skin: String?, bytes: ByteArray, at: Location, look: String, id: String): Boolean {
+        val zombie = m.type.name in setOf("ZOMBIE", "HUSK", "DROWNED")
+        val profile = when {
+            skin != null -> Haven.skins.statueProfile(Skins.slug(skin), look)
+            zombie -> io.papermc.paper.datacomponent.item.ResolvableProfile.resolvableProfile()
+                .skinPatch { b -> b.body(net.kyori.adventure.key.Key.key("supermann", "entity/statue/$look/zombie/${m.type.name.lowercase()}")) }.build()
+            else -> null
+        }
+        if (profile != null) {                                    // a person: a Mannequin with the carved skin
+            at.world.spawn(at, Mannequin::class.java) { f ->
+                f.setProfile(profile)
+                f.setDescription(Component.empty())
+                f.bodyYaw = at.yaw
+                f.getAttribute(org.bukkit.attribute.Attribute.SCALE)?.baseValue = (m.height / 1.8).coerceIn(0.25, 4.0)
+                still(f, id)
+            }
+            return true
+        }
+        // an animal: a copy of it that never moves, in the statue variant of its own variant
+        @Suppress("DEPRECATION") val copy = Bukkit.getUnsafe().deserializeEntity(bytes, at.world) as? Mob ?: return false
+        val ok = when (copy) {
+            is Cow -> variant(io.papermc.paper.registry.RegistryKey.COW_VARIANT, copy.variant, look)?.let { copy.variant = it } != null
+            is Pig -> variant(io.papermc.paper.registry.RegistryKey.PIG_VARIANT, copy.variant, look)?.let { copy.variant = it } != null
+            is Chicken -> variant(io.papermc.paper.registry.RegistryKey.CHICKEN_VARIANT, copy.variant, look)?.let { copy.variant = it } != null
+            is Cat -> variant(io.papermc.paper.registry.RegistryKey.CAT_VARIANT, copy.catType, look)?.let { copy.catType = it } != null
+            is Wolf -> variant(io.papermc.paper.registry.RegistryKey.WOLF_VARIANT, copy.variant, look)?.let { copy.variant = it } != null
+            is Frog -> variant(io.papermc.paper.registry.RegistryKey.FROG_VARIANT, copy.variant, look)?.let { copy.variant = it } != null
+            else -> false
+        }
+        if (!ok) return false
+        val pdc = copy.persistentDataContainer
+        for (k in pdc.keys.toList()) if (k.namespace == idKey.namespace) pdc.remove(k)   // not a pet, no skin: only a statue
+        copy.setAI(false)
+        copy.isInvisible = false
+        copy.removeWhenFarAway = false
+        (copy as? org.bukkit.entity.Breedable)?.ageLock = true
+        still(copy, id)
+        copy.spawnAt(at)
+        return true
+    }
+
+    private fun still(e: org.bukkit.entity.LivingEntity, id: String) {
+        e.isSilent = true
+        e.isInvulnerable = true
+        e.setGravity(false)
+        e.isCollidable = false
+        e.isPersistent = true
+        e.persistentDataContainer.set(idKey, PersistentDataType.STRING, id)
+        if (e is Mannequin) e.isImmovable = true
+    }
+
+    /** A part of a statue (its figure or blocks): the wand looks through it. */
+    fun isPart(e: Entity) = e !is Interaction && e.persistentDataContainer.has(idKey)
+
+    private fun interactionOf(e: Entity): Interaction? {
+        val id = e.persistentDataContainer.get(idKey, PersistentDataType.STRING) ?: return null
+        return e.world.getNearbyEntities(e.location, 6.0, 6.0, 6.0).firstOrNull {
+            it is Interaction && it.persistentDataContainer.get(idKey, PersistentDataType.STRING) == id } as? Interaction
+    }
+
+    /** Nothing hurts a statue's figure, and it cannot be milked, sheared, led, ridden or named. */
+    @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
+    fun onHurt(e: org.bukkit.event.entity.EntityDamageEvent) { if (isPart(e.entity)) e.isCancelled = true }
+
+    @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
+    fun onTouch(e: org.bukkit.event.player.PlayerInteractEntityEvent) { if (isPart(e.rightClicked)) e.isCancelled = true }
 
     // --- The figure ---------------------------------------------------------------------------------------
 

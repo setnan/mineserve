@@ -75,8 +75,8 @@ import kotlin.random.Random
 class Wonders(private val plugin: JavaPlugin, private val terrain: Terrain) {
 
     companion object {
-        val SPELLS = listOf("storm", "aurora", "stairs", "forest", "garden", "reef", "meadow", "gravity", "antigravity", "time", "glow", "unglow", "herd", "warm", "cold")
-        val SIZED = setOf("antigravity", "storm", "forest", "garden", "reef", "meadow", "gravity", "time", "glow", "unglow", "warm", "cold")
+        val SPELLS = listOf("storm", "aurora", "stairs", "forest", "garden", "reef", "meadow", "gravity", "antigravity", "time", "glow", "unglow", "herd", "warm", "cold", "roof", "path", "harvest", "cozy")
+        val SIZED = setOf("antigravity", "storm", "forest", "garden", "reef", "meadow", "gravity", "time", "glow", "unglow", "warm", "cold", "harvest", "cozy", "pocket")   // pocket: cast in Wand (Pocket.kt), here for its radius
         private val WARM = mapOf("snowy_plains" to "plains", "snowy_taiga" to "taiga", "snowy_slopes" to "meadow", "frozen_peaks" to "stony_peaks",
             "jagged_peaks" to "stony_peaks", "grove" to "taiga", "ice_spikes" to "plains", "frozen_river" to "river", "frozen_ocean" to "ocean",
             "deep_frozen_ocean" to "deep_ocean", "snowy_beach" to "beach")
@@ -91,6 +91,7 @@ class Wonders(private val plugin: JavaPlugin, private val terrain: Terrain) {
 
     private val rnd = Random.Default
     private val herds = HashMap<UUID, Herd>()
+    private val works = Works(terrain)
 
     private class Herd(val mobs: MutableList<UUID>) { var to: Location? = null; var until = 0L; var task: BukkitTask? = null }
 
@@ -122,6 +123,10 @@ class Wonders(private val plugin: JavaPlugin, private val terrain: Terrain) {
             "herd" -> herd(p, t)
             "warm" -> climate(p, r, true)
             "cold" -> climate(p, r, false)
+            "roof" -> works.roof(p)
+            "path" -> works.path(p)
+            "harvest" -> works.harvest(p, r)
+            "cozy" -> works.cozy(p, r)
             else -> null
         }
     }

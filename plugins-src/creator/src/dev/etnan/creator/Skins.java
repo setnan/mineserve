@@ -96,6 +96,17 @@ public final class Skins implements Listener {
                 .build();
     }
 
+    /** Profile for a statue of a mob with this skin: the skin carved in stone (statue_pack.py), or null. */
+    ResolvableProfile statueProfile(String slug, String look) {
+        JsonObject j = info(slug);
+        if (j == null || !j.has("pack") || !j.get("pack").getAsBoolean()) return null;
+        boolean slim = j.has("model") && j.get("model").getAsString().equals("slim");
+        return ResolvableProfile.resolvableProfile()
+                .skinPatch(b -> b.body(Key.key("supermann", "entity/statue/" + look + "/skins/" + slug))
+                        .model(slim ? PlayerTextures.SkinModel.SLIM : PlayerTextures.SkinModel.CLASSIC))
+                .build();
+    }
+
     /** The Mojang-signed texture of a skin (value, signature), when it has been signed. */
     String[] signed(String slug) {
         JsonObject j = info(slug);
@@ -184,12 +195,19 @@ public final class Skins implements Listener {
         }
     }
 
+    /** The pack's address for this build: ?v=<sha1> in place of the old one, so a host that keeps the old file
+     *  for a while (GitHub after a replace) hands out the new one at once. */
+    static String packUrl(String url, String hash) {
+        int q = url.indexOf('?');
+        return (q < 0 ? url : url.substring(0, q)) + "?v=" + hash;
+    }
+
     int sendPack(Collection<? extends Player> to) {
         ResourcePack sp = Bukkit.getServerResourcePack();
         String h = packHash();
         if (sp == null || h == null) return 0;
         ResourcePackRequest req = ResourcePackRequest.resourcePackRequest()
-                .packs(ResourcePackInfo.resourcePackInfo(sp.getId(), URI.create(sp.getUrl()), h))
+                .packs(ResourcePackInfo.resourcePackInfo(sp.getId(), URI.create(Skins.packUrl(sp.getUrl(), h)), h))
                 .replace(true).required(sp.isRequired()).build();
         for (Player p : to) p.sendResourcePacks(req);
         return to.size();

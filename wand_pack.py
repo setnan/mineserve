@@ -27,16 +27,24 @@ PAL = {
     "white": ((210, 210, 225), (255, 255, 255), (130, 130, 150), (255, 255, 255)),
     "blue": ((40, 80, 220), (130, 170, 255), (20, 40, 130), (160, 200, 255)),
     "fire": ((255, 110, 20), (255, 220, 90), (170, 40, 10), (255, 200, 60)),
+    "brown": ((140, 90, 45), (210, 160, 100), (80, 50, 20), (230, 200, 150)),
 }
-MODE = {
-    "floor": "green", "wall": "green", "sow": "green",
-    "friendly": "pink", "hostile": "red", "outfit": "green", "variant": "pink", "gold": "gold", "zombify": "green", "tame": "pink", "ally": "gold", "pet": "pink", "ride": "teal", "freeze": "ice", "light": "yellow", "day": "yellow",
-    "big": "purple", "small": "purple", "invisible": "purple",
-    "blink": "teal", "lift": "teal", "fetch": "teal",
-    "disarm": "gold", "shield": "gold", "guardian": "gold",
-    "duplicate": "ice", "radar": "pink", "reveal": "pink", "open": "white", "repair": "white",
-    "water": "blue", "fire": "fire",
+# One colour per kind, the same kinds as the spell grid (SpellMenu.kt); fire, lava and cold keep their own colour.
+KINDS = {
+    "gold": ["floor", "wall", "roof", "path", "cozy", "harvest", "stairs", "bridge", "garden", "sow", "duplicate", "repair", "open", "light", "glow", "unglow"],  # building
+    "pink": ["scare", "dance", "conga", "bounce", "pinata", "friendly", "hostile", "tame", "pet", "ally", "guardian", "ride", "herd", "fetch", "apport", "lift", "disarm",
+             "big", "small", "normal", "outfit", "variant", "gold", "zombify", "possess"],                                       # mobs
+    "red": ["skin", "statue", "element", "egg", "item", "tree", "land"],                                                         # transform mobs
+    "brown": ["pocket", "flatten", "raise", "lower", "canyon", "cave", "crater", "river", "split", "island", "gravity",
+              "antigravity", "ore", "erode", "time"],                                                                   # terrain
+    "green": ["biome", "grow", "forest", "meadow", "reef", "season"],                                                    # nature
+    "blue": ["water", "drain", "flood", "waterfall"],                                                                    # water
+    "purple": ["day", "storm", "aurora"],                                                                                # sky
+    "teal": ["soar", "blink", "home", "rift", "shield", "invisible", "radar", "reveal"],                                  # travel and you
+    "fire": ["fire", "volcano", "warm"],
+    "ice": ["cold", "freeze"],
 }
+MODE = {m: c for c, ms in KINDS.items() for m in ms}
 T = (0, 0, 0, 0)
 SHAFT_D, SHAFT_L, BAND = (200, 120, 20), (255, 210, 70), (70, 40, 20)
 SPARKS = [(15, 0), (10, 1), (14, 5), (15, 3), (11, 0), (9, 3)]

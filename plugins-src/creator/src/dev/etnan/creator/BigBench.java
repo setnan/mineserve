@@ -398,7 +398,7 @@ final class BigBench implements Listener {
         String hash = sha1(new File("resourcepack", "supermann-heads.zip"));
         if (hash == null || (!always && hash.equalsIgnoreCase(sp.getHash()))) return;
         ResourcePackRequest req = ResourcePackRequest.resourcePackRequest()
-                .packs(ResourcePackInfo.resourcePackInfo(sp.getId(), URI.create(sp.getUrl()), hash))
+                .packs(ResourcePackInfo.resourcePackInfo(sp.getId(), URI.create(Skins.packUrl(sp.getUrl(), hash)), hash))
                 .replace(true).required(sp.isRequired()).build();
         for (Player p : to) p.sendResourcePacks(req);
     }
