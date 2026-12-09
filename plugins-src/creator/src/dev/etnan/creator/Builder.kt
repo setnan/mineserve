@@ -1036,7 +1036,7 @@ class Builder(@JvmField val core: Helper) {
         if (sites[s.id] === s) sites.remove(s.id)
         for (c in s.held) s.w.removePluginChunkTicket(c[0].toInt(), c[1].toInt(), core.plugin)
         val h = core.helpers[s.id]
-        if (h != null && s.stance != null) { h.stance = s.stance; h.anchor = s.anchor }
+        val stance = s.stance; if (h != null && stance != null) { h.stance = stance; h.anchor = s.anchor }
         if (h != null && h.watching && Bukkit.getPlayer(s.id) == null) {   // built while you were away: back to its post at home, where the away job takes over
             val post = core.home(s.id) ?: h.w.location
             h.stance = Helper.Stance.GUARD

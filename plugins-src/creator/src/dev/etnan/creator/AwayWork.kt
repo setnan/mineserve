@@ -115,7 +115,7 @@ class AwayWork(@JvmField val core: Helper) {
                 put(id, "watch", true)
                 changed = true
             }
-            if (yes(id, "away.full") && !core.conf.contains(core.path(id, "away.why")) && core.home(id) != null && core.myBarrel(id, core.home(id).world) != null) {
+            if (yes(id, "away.full") && !core.conf.contains(core.path(id, "away.why")) && core.home(id) != null && core.myBarrel(id, core.home(id)!!.world) != null) {
                 put(id, "away.full", null)                                 // stopped because the chests were full, but there is a magic barrel now
                 changed = true
             }
@@ -180,7 +180,7 @@ class AwayWork(@JvmField val core: Helper) {
             val bag = core.bag(id)
             val free = bag.storageContents.count { Helper.empty(it) }
             if (free < 6 && job != "smelt" && core.myBarrel(id, hw) != null) {      // nearly full, and you have a magic barrel: all of it in your own store
-                val moved = core.storage.putMine(id, hw, bag)
+                val moved = core.storage!!.putMine(id, hw, bag)
                 core.dirty.add(id)
                 if (moved > 0) core.awayLog(id, "put $moved things in your own store in the magic barrel")
             } else if (free < 6 && job != "smelt") {                       // nearly full: into the chests at home
@@ -260,7 +260,7 @@ class AwayWork(@JvmField val core: Helper) {
                 }
             val fw = f.location?.world
             if (Helper.empty(f.smelting) && Helper.empty(f.result) && core.storage != null && fw != null)    // nothing in the bag or the chests: raw ore from your own store in the magic barrel
-                core.storage.takeMine(id, fw, Predicate { Helper.RAW_ORES.contains(it) }, 64)?.let { f.smelting = it }
+                core.storage!!.takeMine(id, fw, Predicate { Helper.RAW_ORES.contains(it) }, 64)?.let { f.smelting = it }
             if (!Helper.empty(f.smelting) && Helper.empty(f.fuel))
                 fuel@ for (inv in from) for (i in 0 until inv.size) {
                     val it = inv.getItem(i)
@@ -272,7 +272,7 @@ class AwayWork(@JvmField val core: Helper) {
                     break@fuel
                 }
             if (!Helper.empty(f.smelting) && Helper.empty(f.fuel) && core.storage != null && fw != null)      // none in the bag or the chests: from your own store in the magic barrel
-                core.storage.takeMine(id, fw, Predicate { Helper.FUELS.contains(it) && it != Material.LAVA_BUCKET }, 8)?.let { f.fuel = it }
+                core.storage!!.takeMine(id, fw, Predicate { Helper.FUELS.contains(it) && it != Material.LAVA_BUCKET }, 8)?.let { f.fuel = it }
             if (!Helper.empty(f.smelting) && Helper.empty(f.fuel)) core.awayWarn(id, "fuel", "a furnace at home has no fuel (coal, charcoal, blaze rods, a lava bucket or dried kelp blocks in a chest or your magic barrel)")
         }
         core.dirty.add(id)

@@ -506,7 +506,7 @@ class Chores(@JvmField val core: Helper) {
                 }
             val fw = f.location?.world
             if (Helper.empty(f.smelting) && Helper.empty(f.result) && core.storage != null && fw != null) {   // raw ore from your own store in the magic barrel
-                val ore = core.storage.takeMine(id, fw, Predicate { Helper.RAW_ORES.contains(it) && (term.isEmpty() || it.name.contains(term)) }, 64)
+                val ore = core.storage!!.takeMine(id, fw, Predicate { Helper.RAW_ORES.contains(it) && (term.isEmpty() || it.name.contains(term)) }, 64)
                 if (ore != null) { f.smelting = ore; put += ore.amount }
             }
             if (!Helper.empty(f.smelting) && Helper.empty(f.fuel)) {
@@ -520,7 +520,7 @@ class Chores(@JvmField val core: Helper) {
                     break
                 }
                 if (noFuel && core.storage != null && fw != null) {         // from your own store in the magic barrel
-                    val one = core.storage.takeMine(id, fw, Predicate { Helper.FUELS.contains(it) && it != Material.LAVA_BUCKET }, 8)
+                    val one = core.storage!!.takeMine(id, fw, Predicate { Helper.FUELS.contains(it) && it != Material.LAVA_BUCKET }, 8)
                     if (one != null) { f.fuel = one; noFuel = false }
                 }
             }
@@ -536,7 +536,7 @@ class Chores(@JvmField val core: Helper) {
     fun animals(p: Player, h: Helper.H) {
         val bag = core.bag(p.uniqueId)
         val range = Helper.FARM_RANGE.toDouble()
-        val around = h.anchor.world.getNearbyEntities(h.anchor, range, 4.0, range)
+        val around = h.anchor!!.let { it.world.getNearbyEntities(it, range, 4.0, range) }
         for (e in around) {
             if (e !is Animals || !e.isAdult || core.ownerOf(e) != null) continue
             if (e is Sheep && e.readyToBeSheared()) { e.shear(); core.swing(p, h); return }
@@ -821,11 +821,12 @@ class Chores(@JvmField val core: Helper) {
 
     fun fish(p: Player, h: Helper.H) {
         val w = h.w
-        if (h.anchor.block.type != Material.WATER) { core.release(h); core.say(p, "The water is gone, so I stopped fishing."); return }
-        val dx = h.anchor.x - w.x
-        val dz = h.anchor.z - w.z
+        val water = h.anchor!!
+        if (water.block.type != Material.WATER) { core.release(h); core.say(p, "The water is gone, so I stopped fishing."); return }
+        val dx = water.x - w.x
+        val dz = water.z - w.z
         if (dx * dx + dz * dz > 3.5 * 3.5 && h.stuck < 8) {                // walk to the shore; after four seconds it casts from where it is
-            core.go(h, h.anchor, 1.2)
+            core.go(h, water, 1.2)
             h.stuck++
             h.cast = 0
             return
@@ -837,14 +838,14 @@ class Chores(@JvmField val core: Helper) {
             p.playSound(w.location, Sound.ENTITY_FISHING_BOBBER_THROW, 0.5f, 1f)
             return
         }
-        if (core.tick % 20 == 0) p.spawnParticle(Particle.FISHING, h.anchor, 3, 0.15, 0.0, 0.15, 0.01)
+        if (core.tick % 20 == 0) p.spawnParticle(Particle.FISHING, water, 3, 0.15, 0.0, 0.15, 0.01)
         h.cast--
         if (h.cast > 0) return
         h.stuck = 0
         core.swing(p, h)
-        p.spawnParticle(Particle.SPLASH, h.anchor, 15, 0.2, 0.05, 0.2, 0.05)
-        p.playSound(h.anchor, Sound.ENTITY_FISHING_BOBBER_SPLASH, 0.4f, 1f)
-        val loot = fishLoot(h.anchor)
+        p.spawnParticle(Particle.SPLASH, water, 15, 0.2, 0.05, 0.2, 0.05)
+        p.playSound(water, Sound.ENTITY_FISHING_BOBBER_SPLASH, 0.4f, 1f)
+        val loot = fishLoot(water)
         for (i in loot) {
             Helper.bar(p, "${core.name(p.uniqueId)} caught ${i.type.name.lowercase(Locale.ROOT).replace('_', ' ')}")
             val magic = Helper.magic(i)
@@ -891,7 +892,7 @@ class Chores(@JvmField val core: Helper) {
         if (h.job == Helper.Job.FISH) { fish(p, h); return }
         if (h.job == Helper.Job.FARM && h.queue.isEmpty() && core.tick % 40 == 0) {
             val found = ArrayList<Block>()
-            val c = h.anchor.block
+            val c = h.anchor!!.block
             for (x in -Helper.FARM_RANGE..Helper.FARM_RANGE) for (y in -2..3) for (z in -Helper.FARM_RANGE..Helper.FARM_RANGE) {
                 val b = c.getRelative(x, y, z)
                 if (Helper.ripe(b)) found.add(b)
@@ -930,6 +931,6 @@ class Chores(@JvmField val core: Helper) {
             val away = !h.merged && (w.world !== p.world || w.location.distanceSquared(p.location) > 20 * 20)
             if (away) w.teleport(p.location)                                // back from the mine
             core.say(p, "Done! $n${if (n == 1) " block" else " blocks"}." + if (away) " I am back." else "")
-        } else if (!h.merged) core.walk(h, h.anchor, Helper.dist2(w, h.anchor), 5.0, 1.0)
+        } else if (!h.merged) h.anchor!!.let { core.walk(h, it, Helper.dist2(w, it), 5.0, 1.0) }
     }
 }

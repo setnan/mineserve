@@ -301,7 +301,7 @@ class Orders(@JvmField val core: Helper) {
                     if (it == null || Helper.empty(it)) continue
                     val before = it.amount
                     var left = 0
-                    if (barrel) core.storage.putMine(id, hm!!.world, listOf(it.clone()))
+                    if (barrel) core.storage!!.putMine(id, hm!!.world, listOf(it.clone()))
                     else {
                         var rest: Map<Int, ItemStack> = core.bag(id).addItem(it.clone())
                         for (to in Helper.stores(hm, Helper.HOME)) { if (rest.isEmpty()) break; rest = to.addItem(rest.values.iterator().next()) }
@@ -322,7 +322,7 @@ class Orders(@JvmField val core: Helper) {
             return true
         }
         if (t.like(UNLOAD) && hm != null && core.myBarrel(id, hm.world) != null) {
-            val moved = core.storage.putMine(id, hm.world, core.bag(id))
+            val moved = core.storage!!.putMine(id, hm.world, core.bag(id))
             core.dirty.add(id)
             tell.accept("I put ${things(moved)} from my bag in your own store in the magic barrel.")
             return true
@@ -595,8 +595,8 @@ class Orders(@JvmField val core: Helper) {
             "help" -> {
                 val t = if (args.size < 2) null else Bukkit.getPlayer(args[1])
                 if (t == null) { core.say(p, if (args.size < 2) "Who should I help? Say help and a player's name." else "I can't find ${args[1]}."); return }
-                if (t === p) { core.stay(p, h, false); return }
-                core.release(h)
+                if (t === p) { core.stay(p, h!!, false); return }
+                core.release(h!!)
                 h!!.ward = t.uniqueId
                 t.showEntity(core.plugin, h.m)
                 h.w.teleport(t.location)
@@ -622,11 +622,11 @@ class Orders(@JvmField val core: Helper) {
                 core.spawn(p, null)
                 p.sendMessage(Component.text("Your helper is here! Right-click it to make it wait or follow. /helper for more.", NamedTextColor.GOLD))
             }
-            "follow" -> core.stay(p, h, false)
-            "stay" -> core.stay(p, h, true)
-            "mobfarm" -> core.mobfarm(p, h, rest)
-            "continue" -> core.carryOn(p, h)
-            "rescue" -> core.rescue(p, h)
+            "follow" -> core.stay(p, h!!, false)
+            "stay" -> core.stay(p, h!!, true)
+            "mobfarm" -> core.mobfarm(p, h!!, rest)
+            "continue" -> core.carryOn(p, h!!)
+            "rescue" -> core.rescue(p, h!!)
             "stop" -> {
                 val worked = h!!.job != Helper.Job.NONE
                 core.stay(p, h, false)
@@ -638,7 +638,7 @@ class Orders(@JvmField val core: Helper) {
                 core.stay(p, h, false)
             }
             "guard" -> {
-                core.release(h)
+                core.release(h!!)
                 h!!.stance = Helper.Stance.GUARD
                 h.anchor = h.w.location
                 Helper.bar(p, "Your helper guards this spot")
@@ -669,11 +669,11 @@ class Orders(@JvmField val core: Helper) {
             "home" -> {
                 val l = core.home(id)
                 if (l == null) { core.say(p, "I don't know where home is. Stand there and say sethome."); return }
-                core.travel(p, h, l)
+                core.travel(p, h!!, l)
                 core.say(p, "Home again!")
             }
-            "unload" -> core.unload(p, h, false)
-            "fetch" -> core.fetch(p, h, rest, false)
+            "unload" -> core.unload(p, h!!, false)
+            "fetch" -> core.fetch(p, h!!, rest, false)
             "find" -> core.find(p, rest, false)
             "torch" -> Helper.bar(p, if (toggle(id, "torch", false, args)) "Your helper puts torches where it is dark" else "No more torches")
             "pickup" -> Helper.bar(p, if (toggle(id, "pickup", true, args)) "Your helper picks things up" else "Your helper leaves things on the ground")
@@ -703,13 +703,13 @@ class Orders(@JvmField val core: Helper) {
                 core.say(p, "Hi ${core.nick(p)}!")
             }
             "dance" -> h!!.dance = 50
-            "sleep" -> core.sleep(p, h)
+            "sleep" -> core.sleep(p, h!!)
             "wake" -> { val was = h!!.sleep || h.bedGo != null; core.stay(p, h, false); if (was) core.say(p, "I am up! What do we do?") }
-            "scout" -> core.scout(p, h)
-            "wayback" -> core.wayback(p, h)
-            "hide" -> core.startGame(p, h, true)
-            "tag" -> core.startGame(p, h, false)
-            "treasure" -> core.startTreasure(p, h)
+            "scout" -> core.scout(p, h!!)
+            "wayback" -> core.wayback(p, h!!)
+            "hide" -> core.startGame(p, h!!, true)
+            "tag" -> core.startGame(p, h!!, false)
+            "treasure" -> core.startTreasure(p, h!!)
             "hint" -> core.say(p, if (h!!.treasure == null) "There is no treasure hidden right now. Say treasure and I bury one." else core.clue(p, h))
             "style" -> {
                 val st = if (args.size < 2) "" else args[1].lowercase(Locale.ROOT)
@@ -748,7 +748,7 @@ class Orders(@JvmField val core: Helper) {
                 val what = "${it.amount} ${Helper.word(it.type)}"
                 p.inventory.setItemInMainHand(null)
                 Helper.give(t, it)
-                core.zip(p, h)
+                core.zip(p, h!!)
                 t.playSound(t.location, Sound.ENTITY_ITEM_PICKUP, 0.6f, 1f)
                 core.say(p, "I brought $what to ${t.name}.")
                 t.sendMessage(Component.text("<${core.name(id)}> ${p.name} sent you $what."))
@@ -817,7 +817,7 @@ class Orders(@JvmField val core: Helper) {
                     core.say(p, if (t == null) "Whose helper should I join? Say join and a player's name." else "${t.name}'s helper is not doing a job I can join.")
                     return
                 }
-                core.release(h)
+                core.release(h!!)
                 h!!.anchor = o.anchor
                 h.done = 0
                 h.stuck = 0
@@ -901,7 +901,7 @@ class Orders(@JvmField val core: Helper) {
             "goto" -> {
                 val l = core.placeNamed(id, rest)
                 if (l == null) { core.say(p, "I don't know a place called $rest."); return }
-                core.travel(p, h, l)
+                core.travel(p, h!!, l)
                 core.say(p, "Here we are!")
             }
             "skin" -> {

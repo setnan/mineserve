@@ -274,7 +274,7 @@ class Explorer(@JvmField val core: Helper) {
         var pick: String? = null
         for (k in SEEK) {
             val yields = k[1].split(" ").map { Material.valueOf(it) }.toHashSet()
-            val have = Helper.count(inv, Predicate { yields.contains(it) }) + (if (core.storage == null || hw == null) 0L else core.storage.countMine(id, hw, yields))
+            val have = Helper.count(inv, Predicate { yields.contains(it) }) + (if (core.storage == null || hw == null) 0L else core.storage!!.countMine(id, hw, yields))
             if (have < core.conf.getLong("settings.seek-limit." + k[0], k[2].toLong())) { pick = "ORE:" + k[0].uppercase(Locale.ROOT); break }
         }
         val before = was?.first
@@ -334,7 +334,7 @@ class Explorer(@JvmField val core: Helper) {
             core.conf.set(core.path(id, "places.$name"), Helper.spot(Location(w, x + 0.5, y + 1.0, z + 0.5)))
             val map = treasureMap(w, x, y, z, what)
             val inBarrel = core.myBarrel(id, hm.world) != null
-            if (inBarrel) core.storage.putMine(id, hm.world, listOf(map))
+            if (inBarrel) core.storage!!.putMine(id, hm.world, listOf(map))
             else {
                 var rest: Map<Int, ItemStack> = mapOf(0 to map)
                 for (inv in Helper.stores(hm, Helper.HOME)) { if (rest.isEmpty()) break; rest = inv.addItem(map.clone()) }

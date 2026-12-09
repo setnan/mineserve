@@ -192,10 +192,10 @@ class Persona(@JvmField val core: Helper) {
             }
             h.idleEnt = animal
         }
-        val idle: String = h.idle
+        val idle: String = h.idle!!
         val goal: Location? = when (idle) {
             "give" -> at
-            "pet" -> if (h.idleEnt.isValid) h.idleEnt.location else null
+            "pet" -> if (h.idleEnt!!.isValid) h.idleEnt!!.location else null
             else -> h.idleLoc
         }
         if (goal != null && goal.world === w.world && Helper.dist2(w, goal) > 2.5 * 2.5 && h.idleStep < 16) {    // on its way
@@ -206,7 +206,7 @@ class Persona(@JvmField val core: Helper) {
         when (idle) {
             "stroll" -> { w.pathfinder.stopPathfinding(); h.idle = null }
             "flower" -> {
-                val b = h.idleLoc.block
+                val b = h.idleLoc!!.block
                 if (!Tag.SMALL_FLOWERS.isTagged(b.type)) { h.idle = null; return false }
                 h.gift = ItemStack(b.type)
                 Helper.crack(b)
@@ -225,8 +225,8 @@ class Persona(@JvmField val core: Helper) {
             "pet" -> {
                 if (goal != null) {
                     h.m.swingMainHand()
-                    p.spawnParticle(Particle.HEART, goal.clone().add(0.0, h.idleEnt.height + 0.3, 0.0), 3, 0.2, 0.2, 0.2)
-                    val kind = lower(h.idleEnt.type).replace('_', ' ')
+                    p.spawnParticle(Particle.HEART, goal.clone().add(0.0, h.idleEnt!!.height + 0.3, 0.0), 3, 0.2, 0.2, 0.2)
+                    val kind = lower(h.idleEnt!!.type).replace('_', ' ')
                     core.remark(p, h, "pet", 0, "Good $kind.", "Who is a good $kind? You are.", "I like this $kind.")
                 }
                 h.idle = null
