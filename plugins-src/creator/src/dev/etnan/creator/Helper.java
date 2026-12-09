@@ -389,8 +389,8 @@ public final class Helper implements Listener {
     };
     static final Pattern POLITE = Pattern.compile("^(?:please|can you|could you|kan du|vær så snill)\\s+|\\s+(?:please|takk)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
-    enum Stance { FOLLOW, STAY, GUARD }
-    enum Job { NONE, MINE, FARM, FISH }
+    public enum Stance { FOLLOW, STAY, GUARD }
+    public enum Job { NONE, MINE, FARM, FISH }
 
     /** One helper that is in the world right now. */
     public static final class H {
