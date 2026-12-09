@@ -15,7 +15,7 @@ import kotlin.math.sin
 
 /**
  * Every world has its own Haven, the way it has its own nether and end: <world>_haven, made the first time the world
- * is loaded, also for worlds created later. Each Haven gets a seed of its own (kept in plugins/Creator/haven-worlds.yml)
+ * is loaded, also for worlds created later. A world with no nether or end gets them too (made by Multiverse). Each Haven gets a seed of its own (kept in plugins/Creator/haven-worlds.yml)
  * and joins the Multiverse-Inventories group of its world, so you keep your inventory going there and back.
  *
  * It also keeps the sun up: time stands still and the plugin swings the sun slowly from noon to a sunset glow, back
@@ -71,8 +71,30 @@ class HavenWorlds : Listener {
         }
         rules(haven)
         sort(home, haven)
+        dimensions(home)
         return haven
     }
+
+    /**
+     * A home world with no nether or end of its own gets them, the way Minecraft's own world has them: made by
+     * Multiverse (so it keeps and loads them, and its nether portals and inventory groups find them by name), with the
+     * world's own seed. One at a time, a second apart, so the server is not frozen by many at once.
+     */
+    private fun dimensions(home: World) {
+        for ((suffix, env) in listOf("_nether" to "nether", "_the_end" to "the_end")) {
+            val name = home.name + suffix
+            if (Bukkit.getWorld(name) != null || name in making) continue
+            making += name
+            Bukkit.getScheduler().runTaskLater(Haven.plugin, Runnable {
+                if (Bukkit.getWorld(name) == null && Bukkit.getWorld(home.uid) != null) {
+                    Haven.plugin.logger.info("Haven: making $name for ${home.name} (seed ${home.seed})")
+                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "mv create $name $env --seed ${home.seed}")
+                }
+            }, 40L + 30L * making.size)
+        }
+    }
+
+    private val making = HashSet<String>()
 
     private fun rules(w: World) {
         w.setGameRule(org.bukkit.GameRules.ADVANCE_TIME, false)

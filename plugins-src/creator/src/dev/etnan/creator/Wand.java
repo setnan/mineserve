@@ -75,7 +75,8 @@ final class Wand implements Listener {
     private final WandNature nature = new WandNature();
     private final Possession possession;
     private final Apport apport;
-    private final NamespacedKey apportKey, riftKey;
+    private final NamespacedKey apportKey, riftKey, rewindKey;
+    private Rewind rewinder;
     private final Rift rift;
     private Statue statue;
     private final NamespacedKey statueKey, elementKey;
@@ -171,6 +172,7 @@ final class Wand implements Listener {
         sp("meadow", "Flowers, tall grass and beehives with bees (/wa radius <n>)");
         sp("gravity", "Everything natural where you point falls like sand: mountains slide down. No undo (/wa radius <n>)");
         sp("antigravity", "The ground where you point comes loose and rises slowly, and stays floating; mobs float up with it (/wa radius <n>)");
+        sp("rewind", "Turns time back where you point: all the wand changed there in the last hour (/wa rewind 10m|1h|1d|1w, /wa radius <n>) goes back to how it was");
         sp("time", "A hundred years go by: crops ripe, saplings trees, bricks weathered, young animals grown (/wa radius <n>)");
         sp("glow", "Soft invisible lights on the ground where you point (/wa radius <n>); unglow puts them out");
         sp("unglow", "Puts out the invisible lights where you point (/wa radius <n>)");
@@ -245,6 +247,8 @@ final class Wand implements Listener {
         possession = new Possession(plugin);
         apport = new Apport(plugin);
         rift = new Rift(plugin);
+        rewinder = new Rewind(plugin);
+        Bukkit.getPluginManager().registerEvents(rewinder, plugin);
         Bukkit.getPluginManager().registerEvents(rift, plugin);
         soar = new Soar(plugin, pl -> isWand(pl.getInventory().getItemInMainHand()));
         Bukkit.getPluginManager().registerEvents(soar, plugin);
@@ -258,6 +262,7 @@ final class Wand implements Listener {
         seasonKey = new NamespacedKey(plugin, "wand_season");
         bridgeKey = new NamespacedKey(plugin, "wand_bridge");
         fallKey = new NamespacedKey(plugin, "wand_fall");            // "water:9": what the waterfall spell pours, how wide
+        rewindKey = new NamespacedKey(plugin, "wand_rewind");        // how far back rewind goes
         riftKey = new NamespacedKey(plugin, "wand_rift");            // where the rift spell opens to
         apportKey = new NamespacedKey(plugin, "wand_apport");       // the place the apport spell sends to
         Bukkit.getPluginManager().registerEvents(possession, plugin);
@@ -540,6 +545,16 @@ final class Wand implements Listener {
                     p.sendActionBar(Component.text("Magic Wand: statues of " + b.replace('_', ' '), NamedTextColor.GOLD));
                     return;
                 }
+                if (args[0].equalsIgnoreCase("rewind") && args.length >= 2) {
+                    String t = args[1].toLowerCase(Locale.ROOT);
+                    if (!Rewind.Companion.getTIMES().containsKey(t)) { p.sendMessage("Rewind: " + String.join(", ", Rewind.Companion.getTIMES().keySet()) + " (10 minutes, an hour, a day, a week)"); return; }
+                    ItemMeta m = w.getItemMeta();
+                    m.getPersistentDataContainer().set(rewindKey, PersistentDataType.STRING, t);
+                    w.setItemMeta(m);
+                    setMode(w, "rewind");
+                    p.sendActionBar(Component.text("Magic Wand: rewind " + t, NamedTextColor.GOLD));
+                    return;
+                }
                 if (args[0].equalsIgnoreCase("rift") && args.length >= 2) {
                     String place = args[1].toLowerCase(Locale.ROOT);
                     if (!Rift.Companion.getPLACES().contains(place)) { p.sendMessage("Rift to: " + String.join(", ", Rift.Companion.getPLACES())); return; }
@@ -589,6 +604,7 @@ final class Wand implements Listener {
                 if (args.length == 2 && args[0].equalsIgnoreCase("skin")) return mobSkin.names().stream().filter(n -> n.toLowerCase(Locale.ROOT).startsWith(q)).toList();
                 if (args.length == 2 && args[0].equalsIgnoreCase("statue"))
                     return (q.isEmpty() ? Statue.Companion.getSUGGESTED() : Statue.Companion.getBLOCKS()).stream().filter(n -> n.startsWith(q)).toList();
+                if (args.length == 2 && args[0].equalsIgnoreCase("rewind")) return Rewind.Companion.getTIMES().keySet().stream().filter(n -> n.startsWith(q)).toList();
                 if (args.length == 2 && args[0].equalsIgnoreCase("rift")) return Rift.Companion.getPLACES().stream().filter(n -> n.startsWith(q)).toList();
                 if (args.length >= 2 && args[0].equalsIgnoreCase("biome")) return nature.biomeNames().stream().filter(n -> n.startsWith(q)).toList();
                 List<String> out = new ArrayList<>();
@@ -659,6 +675,7 @@ final class Wand implements Listener {
             case "land" -> each.accept(Landform.Companion.getKINDS(), now.apply(landKey, Landform.DEFAULT));
             case "element" -> each.accept(Elementals.Companion.getKINDS(), now.apply(elementKey, Elementals.DEFAULT));
             case "rift" -> each.accept(rift.places(p.getWorld()), now.apply(riftKey, "nether"));
+            case "rewind" -> each.accept(Rewind.Companion.getTIMES().keySet(), now.apply(rewindKey, Rewind.DEFAULT));
             case "apport" -> each.accept(apport.names(p), now.apply(apportKey, ""));
             case "season" -> each.accept(Terrain.Companion.getSEASONS(), now.apply(seasonKey, "winter"));
             case "bridge" -> each.accept(Terrain.Companion.getBRIDGES(), now.apply(bridgeKey, "stone"));
@@ -780,6 +797,24 @@ final class Wand implements Listener {
         else if (!stepOption(p, w, d > 0 ? 1 : -1)) step(p, w, d > 0 ? 1 : -1);
     }
 
+    /** Sneak + scroll on a spell with no choices: the spells of its part of the menu (Size: big, small, normal). */
+    private boolean stepSibling(Player p, ItemStack w, String mode, int dir) {
+        var sib = spellMenu.siblings(mode);
+        if (sib == null || sib.getSecond().size() < 2) return false;
+        List<String> list = sib.getSecond();
+        int n = list.size();
+        int i = Math.floorMod(list.indexOf(mode) + dir, n);
+        String cur = list.get(i);
+        setMode(w, cur);
+        p.sendActionBar(Component.text(sib.getFirst() + ":  ", NamedTextColor.GRAY)
+                .append(Component.text("◀ " + list.get(Math.floorMod(i - 1, n)) + "   ", NamedTextColor.GRAY))
+                .append(Component.text(cur.toUpperCase(Locale.ROOT), NamedTextColor.GOLD, TextDecoration.BOLD))
+                .append(Component.text("   " + list.get((i + 1) % n) + " ▶", NamedTextColor.GRAY))
+                .append(Component.text("   " + (i + 1) + "/" + n, NamedTextColor.DARK_GRAY)));
+        p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.5f, 1.2f + 0.6f * i / n);
+        return true;
+    }
+
     /**
      * Sneak + scroll on a spell with choices goes through its choices (statue: the stones, skin: the skins, tree: the
      * trees …; a spell whose only choice is its size: the radius). False when the spell has none.
@@ -791,7 +826,7 @@ final class Wand implements Listener {
         for (String[] o : all) if (!o[0].startsWith("radius ")) opts.add(o);
         if (mode.equals("statue")) opts.removeIf(o -> !Statue.Companion.getSUGGESTED().contains(o[0]));
         if (opts.isEmpty()) opts = all;
-        if (opts.isEmpty()) return false;
+        if (opts.isEmpty()) return stepSibling(p, w, mode, dir);
         int n = opts.size();
         int i = 0;
         for (int k = 0; k < n; k++) if ("1".equals(opts.get(k)[2])) { i = Math.floorMod(k + dir, n); break; }
@@ -876,7 +911,7 @@ final class Wand implements Listener {
                 var b = mode.equals("grow") ? null : nature.biome(biomeOf(p.getInventory().getItemInMainHand().getItemMeta()));
                 List<Object[]> u = mode.equals("grow") ? nature.grow(p) : nature.changeBiome(p, b);
                 if (u == null) return false;
-                if (!u.isEmpty()) undo.put(p.getUniqueId(), new ArrayList<>(u));
+                if (!u.isEmpty()) remember(p, new ArrayList<>(u));
                 return true;
             }
             case "floor": return floor(p);
@@ -1025,16 +1060,25 @@ final class Wand implements Listener {
             case "soar": return soar.cast(p);
             case "scare": case "dance": case "conga": case "bounce": return mobFun.cast(p, mode);
             case "pinata": return mobFun.pinata(p, living(p, 32, false));
+            case "rewind": {
+                var pdc = p.getInventory().getItemInMainHand().getItemMeta().getPersistentDataContainer();
+                List<Object[]> u = rewinder.cast(p, pdc.getOrDefault(radiusKey, PersistentDataType.INTEGER, Terrain.DEFAULT_RADIUS),
+                        pdc.getOrDefault(rewindKey, PersistentDataType.STRING, Rewind.DEFAULT));
+                if (u == null) return false;
+                undo.put(p.getUniqueId(), new ArrayList<>(u));          // not in the journal: rewinding is not a change to rewind
+                return true;
+            }
             case "pocket": return pocket.cast(p, p.getInventory().getItemInMainHand().getItemMeta().getPersistentDataContainer()
                     .getOrDefault(radiusKey, PersistentDataType.INTEGER, Terrain.DEFAULT_RADIUS));
             case "egg": return mobEgg.cast(p, living(p, 32, false), e -> possession.isBody(e));
             case "flatten": case "canyon": case "cave": case "crater": case "river": case "island": case "volcano":
             case "erode": case "season": case "ore": case "raise": case "lower": case "bridge": case "split": {
                 var pdc = p.getInventory().getItemInMainHand().getItemMeta().getPersistentDataContainer();
+                rewinder.guard(p, pdc.getOrDefault(radiusKey, PersistentDataType.INTEGER, Terrain.DEFAULT_RADIUS) + (mode.equals("volcano") ? 16 : 4));
                 List<Object[]> u = terrain.cast(p, mode, pdc.getOrDefault(radiusKey, PersistentDataType.INTEGER, Terrain.DEFAULT_RADIUS),
                         pdc.getOrDefault(seasonKey, PersistentDataType.STRING, "winter"), pdc.getOrDefault(bridgeKey, PersistentDataType.STRING, "stone"));
                 if (u == null) return false;
-                if (!u.isEmpty()) undo.put(p.getUniqueId(), new ArrayList<>(u));
+                if (!u.isEmpty()) remember(p, new ArrayList<>(u));
                 return true;
             }
             case "storm": case "aurora": case "stairs": case "forest": case "garden": case "reef": case "meadow":
@@ -1042,30 +1086,33 @@ final class Wand implements Listener {
             case "roof": case "path": case "harvest": case "cozy": {
                 int rr = p.getInventory().getItemInMainHand().getItemMeta().getPersistentDataContainer()
                         .getOrDefault(radiusKey, PersistentDataType.INTEGER, Terrain.DEFAULT_RADIUS);
+                if (Set.of("gravity", "antigravity", "storm", "forest", "garden", "reef", "meadow", "warm", "cold", "stairs", "roof", "path", "cozy").contains(mode)) rewinder.guard(p, rr + 4);
                 List<Object[]> u = wonders.cast(p, mode, rr, mode.equals("herd") ? living(p, 48, false) : null);
                 if (u == null) return false;
-                if (!u.isEmpty()) undo.put(p.getUniqueId(), new ArrayList<>(u));
+                if (!u.isEmpty()) remember(p, new ArrayList<>(u));
                 return true;
             }
             case "waterfall": {
                 String[] f = p.getInventory().getItemInMainHand().getItemMeta().getPersistentDataContainer()
                         .getOrDefault(fallKey, PersistentDataType.STRING, "water:9").split(":");
+                rewinder.guard(p, 16);
                 List<Object[]> u = water.waterfall(p, f[0].equals("lava"), f.length > 1 ? Integer.parseInt(f[1]) : 9);
                 if (u == null) return false;
-                undo.put(p.getUniqueId(), new ArrayList<>(u));
+                remember(p, new ArrayList<>(u));
                 return true;
             }
             case "drain": case "flood": {
+                rewinder.guard(p, 24);
                 List<Object[]> u = mode.equals("drain") ? water.drain(p) : water.flood(p);
                 if (u == null) return false;
-                if (!u.isEmpty()) undo.put(p.getUniqueId(), new ArrayList<>(u));
+                if (!u.isEmpty()) remember(p, new ArrayList<>(u));
                 return true;
             }
             case "land": {
                 List<Object[]> u = landform.cast(p, living(p, 48, false), p.getInventory().getItemInMainHand().getItemMeta().getPersistentDataContainer()
                         .getOrDefault(landKey, PersistentDataType.STRING, Landform.DEFAULT), e -> possession.isBody(e));
                 if (u == null) return false;
-                undo.put(p.getUniqueId(), new ArrayList<>(u));
+                remember(p, new ArrayList<>(u));
                 return true;
             }
             case "item": return transform.toItem(p, living(p, 32, false), p.getInventory().getItemInMainHand().getItemMeta().getPersistentDataContainer()
@@ -1266,7 +1313,7 @@ final class Wand implements Listener {
             b.setType(m);
         }
         if (!free) p.getInventory().removeItem(new ItemStack(m, targets.size()));
-        undo.put(p.getUniqueId(), u);
+        remember(p, u);
         p.sendActionBar(Component.text(what + ": " + targets.size() + " blocks. /wand undo undoes it.", NamedTextColor.GOLD));
         return true;
     }
@@ -1275,6 +1322,12 @@ final class Wand implements Listener {
         int n = 0;
         for (ItemStack it : p.getInventory().getContents()) if (it != null && it.getType() == m && !it.hasItemMeta()) n += it.getAmount();
         return n;
+    }
+
+    /** The last change of p for /wand undo, and written in the journal for rewind (and its land made safe). */
+    private void remember(Player p, List<Object[]> u) {
+        undo.put(p.getUniqueId(), u);
+        if (rewinder != null && !u.isEmpty() && u.get(0).length >= 2) rewinder.record(u);
     }
 
     private void undo(Player p) {
@@ -1341,7 +1394,7 @@ final class Wand implements Listener {
             if (!(to.isEmpty() || to.isReplaceable())) { p.sendActionBar(Component.text("No room next to it", NamedTextColor.RED)); return false; }
             BlockData old = to.getBlockData().clone();
             b.getState().copy(to.getLocation()).update(true, false);
-            undo.put(p.getUniqueId(), new ArrayList<>(List.<Object[]>of(new Object[]{to, old, to.getBlockData().clone()})));
+            remember(p, new ArrayList<>(List.<Object[]>of(new Object[]{to, old, to.getBlockData().clone()})));
             to.getWorld().spawnParticle(Particle.END_ROD, to.getLocation().add(0.5, 0.5, 0.5), 15, 0.3, 0.3, 0.3, 0.02);
             p.sendActionBar(Component.text("Duplicated " + b.getType().getKey().getKey().replace('_', ' '), NamedTextColor.GOLD));
             return true;
@@ -1405,7 +1458,7 @@ final class Wand implements Listener {
             u.add(new Object[]{to, old, to.getBlockData().clone()});
         }
         if (u.isEmpty()) { p.sendActionBar(Component.text("No room for a copy of the tree", NamedTextColor.RED)); return false; }
-        undo.put(p.getUniqueId(), u);
+        remember(p, u);
         Location at = w.getBlockAt(bx, y0 + dy, bz).getLocation().add(0.5, 1, 0.5);
         w.spawnParticle(Particle.HAPPY_VILLAGER, at, 60, 1.5, 2, 1.5, 0);
         p.sendActionBar(Component.text("Duplicated the tree (" + u.size() + " blocks). /wand undo removes the copy.", NamedTextColor.GOLD));
@@ -1485,6 +1538,7 @@ final class Wand implements Listener {
     void shutdown() {
         clones.shutdown();
         if (mobSkin != null) mobSkin.shutdown();
+        if (rewinder != null) rewinder.save();
         if (mobFun != null) mobFun.shutdown();
         mobs.shutdown();
         possession.releaseAll();

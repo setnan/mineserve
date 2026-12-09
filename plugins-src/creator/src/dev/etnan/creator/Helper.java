@@ -393,7 +393,7 @@ public final class Helper implements Listener {
     enum Job { NONE, MINE, FARM, FISH }
 
     /** One helper that is in the world right now. */
-    static final class H {
+    public static final class H {
         Location bedGo; int bedTries; boolean sleep, sleptNight;   // on its way to a bed; lying in it
         Errand errand;                                         // on its way to a chest and back
         boolean defend;                                        // merged: it strikes the monsters that come near (asked for with defend)

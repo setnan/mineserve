@@ -85,12 +85,14 @@ class SpellMenu(
             Sub("Friends", Material.BONE, listOf("friendly", "hostile", "tame", "pet", "ally", "guardian", "ride", "herd")),
             Sub("Fun", Material.FIREWORK_STAR, listOf("scare", "dance", "conga", "bounce", "pinata")),
             Sub("Control", Material.LEAD, listOf("fetch", "apport", "lift", "freeze", "disarm", "possess")),
-            Sub("Looks", Material.LEATHER_CHESTPLATE, listOf("skin", "outfit", "variant", "big", "small", "normal", "gold", "zombify")),
+            Sub("Looks", Material.LEATHER_CHESTPLATE, listOf("skin", "outfit", "variant", "gold", "zombify")),
+            Sub("Size", Material.SLIME_BALL, listOf("big", "small", "normal")),
             Sub("Turn into", Material.ARMOR_STAND, listOf("statue", "element", "egg", "item", "tree", "land")))),
         Group("Land", Material.GRASS_BLOCK, NamedTextColor.DARK_GREEN, "Shape the ground", listOf(
             Sub("Shape", Material.PISTON, listOf("flatten", "raise", "lower", "split", "erode")),
             Sub("Landforms", Material.MAGMA_BLOCK, listOf("canyon", "cave", "crater", "river", "island", "volcano", "ore")),
-            Sub("Physics", Material.ANVIL, listOf("gravity", "antigravity", "time")))),
+            Sub("Physics", Material.ANVIL, listOf("gravity", "antigravity", "time")),
+            Sub("Turn back", Material.RECOVERY_COMPASS, listOf("rewind")))),
         Group("Nature", Material.OAK_SAPLING, NamedTextColor.GREEN, "Plants, climate, water and sky", listOf(
             Sub("Plants", Material.BONE_MEAL, listOf("grow", "forest", "meadow", "reef")),
             Sub("Climate", Material.FILLED_MAP, listOf("biome", "season", "warm", "cold")),
@@ -102,7 +104,7 @@ class SpellMenu(
     )
 
     private val icons = mapOf(
-        "floor" to Material.OAK_PLANKS, "roof" to Material.SPRUCE_STAIRS, "scare" to Material.GHAST_TEAR, "dance" to Material.MUSIC_DISC_CAT, "conga" to Material.STRING, "bounce" to Material.SLIME_BLOCK, "pinata" to Material.FIREWORK_STAR, "normal" to Material.MILK_BUCKET, "cozy" to Material.LANTERN, "skin" to Material.PLAYER_HEAD, "pocket" to Material.HEART_OF_THE_SEA, "path" to Material.DIRT_PATH, "harvest" to Material.IRON_HOE, "wall" to Material.STONE_BRICK_WALL, "stairs" to Material.STONE_STAIRS, "bridge" to Material.STONE_BRICK_SLAB,
+        "floor" to Material.OAK_PLANKS, "roof" to Material.SPRUCE_STAIRS, "scare" to Material.GHAST_TEAR, "dance" to Material.MUSIC_DISC_CAT, "conga" to Material.STRING, "bounce" to Material.SLIME_BLOCK, "pinata" to Material.FIREWORK_STAR, "normal" to Material.MILK_BUCKET, "rewind" to Material.RECOVERY_COMPASS, "cozy" to Material.LANTERN, "skin" to Material.PLAYER_HEAD, "pocket" to Material.HEART_OF_THE_SEA, "path" to Material.DIRT_PATH, "harvest" to Material.IRON_HOE, "wall" to Material.STONE_BRICK_WALL, "stairs" to Material.STONE_STAIRS, "bridge" to Material.STONE_BRICK_SLAB,
         "garden" to Material.WHEAT, "sow" to Material.WHEAT_SEEDS, "duplicate" to Material.STRUCTURE_VOID, "repair" to Material.ANVIL,
         "open" to Material.OAK_DOOR, "light" to Material.LANTERN, "glow" to Material.GLOWSTONE_DUST, "unglow" to Material.BLACK_DYE,
         "water" to Material.WATER_BUCKET, "fire" to Material.FLINT_AND_STEEL, "friendly" to Material.POPPY, "hostile" to Material.ROTTEN_FLESH,
@@ -185,6 +187,9 @@ class SpellMenu(
     }
 
     fun open(p: Player) = openMain(p)
+
+    /** The part of the menu a spell is in and the spells in it (sneak + scroll goes through them): "Size" to big, small, normal. */
+    fun siblings(spell: String): Pair<String, List<String>>? = whereIs(allGroups(), spell)?.second?.let { it.name to it.spells }
 
     /** The start: your stars on top, the five kinds in the middle, the spell the wand is on and all spells A–Z below. */
     private fun openMain(p: Player) {
@@ -369,6 +374,7 @@ class SpellMenu(
             "waterfall" -> if (v == "lava") Material.LAVA_BUCKET else Material.WATER_BUCKET
             "light" -> if (v == "on") Material.LANTERN else Material.BLACK_DYE
             "apport" -> Material.ENDER_PEARL
+            "rewind" -> Material.CLOCK
             else -> Material.PAPER
         }
         return m to amount

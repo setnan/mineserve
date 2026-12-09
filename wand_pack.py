@@ -29,21 +29,25 @@ PAL = {
     "fire": ((255, 110, 20), (255, 220, 90), (170, 40, 10), (255, 200, 60)),
     "brown": ((140, 90, 45), (210, 160, 100), (80, 50, 20), (230, 200, 150)),
 }
-# One colour per kind, the same kinds as the spell grid (SpellMenu.kt); fire, lava and cold keep their own colour.
-KINDS = {
-    "gold": ["floor", "wall", "roof", "path", "cozy", "harvest", "stairs", "bridge", "garden", "sow", "duplicate", "repair", "open", "light", "glow", "unglow"],  # building
-    "pink": ["scare", "dance", "conga", "bounce", "pinata", "friendly", "hostile", "tame", "pet", "ally", "guardian", "ride", "herd", "fetch", "apport", "lift", "disarm",
-             "big", "small", "normal", "outfit", "variant", "gold", "zombify", "possess"],                                       # mobs
-    "red": ["skin", "statue", "element", "egg", "item", "tree", "land"],                                                         # transform mobs
-    "brown": ["pocket", "flatten", "raise", "lower", "canyon", "cave", "crater", "river", "split", "island", "gravity",
-              "antigravity", "ore", "erode", "time"],                                                                   # terrain
-    "green": ["biome", "grow", "forest", "meadow", "reef", "season"],                                                    # nature
-    "blue": ["water", "drain", "flood", "waterfall"],                                                                    # water
-    "purple": ["day", "storm", "aurora"],                                                                                # sky
-    "teal": ["soar", "blink", "home", "rift", "shield", "invisible", "radar", "reveal"],                                  # travel and you
-    "fire": ["fire", "volcano", "warm"],
-    "ice": ["cold", "freeze"],
-}
+# One colour per kind of the spell menu (SpellMenu.kt, its five groups), read from the menu itself so the two
+# always agree: Build gold, Mobs pink, Land brown, Nature green, You teal.
+GROUP_COLOURS = {"Build": "gold", "Mobs": "pink", "Land": "brown", "Nature": "green", "You": "teal"}
+
+
+def kinds_from_menu():
+    import re
+    src = open(os.path.join(MC, "plugins-src", "creator", "src", "dev", "etnan", "creator", "SpellMenu.kt")).read()
+    block = src[src.index("private val groups = listOf("):]
+    block = block[:block.index("\n    )\n")]
+    out = {}
+    parts = re.split(r'Group\("([^"]+)"', block)
+    for name, body in zip(parts[1::2], parts[2::2]):
+        spells = [x for lst in re.findall(r'listOf\(([^)]*)\)', body) for x in re.findall(r'"([a-z_]+)"', lst)]
+        out.setdefault(GROUP_COLOURS.get(name, "white"), []).extend(spells)
+    return out
+
+
+KINDS = kinds_from_menu()
 MODE = {m: c for c, ms in KINDS.items() for m in ms}
 T = (0, 0, 0, 0)
 SHAFT_D, SHAFT_L, BAND = (200, 120, 20), (255, 210, 70), (70, 40, 20)
