@@ -29,6 +29,9 @@ class WandItem(plugin: JavaPlugin, private val nature: WandNature) {
     val statueKey = NamespacedKey(plugin, "wand_statue")        // the block statues are made of
     val elementKey = NamespacedKey(plugin, "wand_element")      // what the element spell makes
     val itemKey = NamespacedKey(plugin, "wand_item")            // what the item spell makes
+    val morphKey = NamespacedKey(plugin, "wand_morph")          // the mob the morph spell makes
+    val foodKey = NamespacedKey(plugin, "wand_food")            // what the foodrain spell rains
+    val weatherKey = NamespacedKey(plugin, "wand_weather")      // the weather the weather spell makes
     val treeKey = NamespacedKey(plugin, "wand_tree")            // what tree the tree spell makes
     val landKey = NamespacedKey(plugin, "wand_land")            // what the land spell makes
     val radiusKey = NamespacedKey(plugin, "wand_radius")        // how big the terrain spells are
@@ -69,6 +72,9 @@ class WandItem(plugin: JavaPlugin, private val nature: WandNature) {
             mode == "land" -> text(landKey, Landform.DEFAULT)
             mode == "item" -> text(itemKey, Transform.DEFAULT_ITEM)
             mode == "tree" -> text(treeKey, "auto")
+            mode == "weather" -> text(weatherKey, WandCharms.DEFAULT_WEATHER)
+            mode == "foodrain" -> text(foodKey, FoodRain.DEFAULT).replace('_', ' ')
+            mode == "morph" -> text(morphKey, WandMobs.DEFAULT_MORPH).replace('_', ' ')
             mode == "element" -> text(elementKey, Elementals.DEFAULT)
             mode == "statue" -> text(statueKey, Statue.DEFAULT)
             mode == "skin" -> text(skinKey, MobSkin.DEFAULT)

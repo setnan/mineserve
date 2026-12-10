@@ -32,16 +32,21 @@ import kotlin.math.abs
  * or week (/wa rewind <time>) goes back to how it was, the newest first, a wave at a time. A block somebody has
  * changed by hand since is left alone. /wand undo puts it back again.
  *
+ * /wa rewind all: everything the wand has changed in the whole world you are in, as far back as the journal goes.
+ * The first cast only says how much that is; cast again within [CONFIRM_SECONDS] s and it happens.
+ *
  * Safety: where a spell moves the land, players and mobs are safe for [SAFE_SECONDS] s: whoever is buried is lifted
  * out, and nobody is hurt by suffocating, falling, falling blocks, lava, fire or a hot floor there.
  */
 class Rewind(private val plugin: JavaPlugin) : Listener {
 
     companion object {
-        const val KEEP_DAYS = 7
+        const val KEEP_DAYS = 30
         const val SAFE_SECONDS = 15
         const val MAX = 1_500_000
-        val TIMES = linkedMapOf("10m" to 10L, "1h" to 60L, "1d" to 1440L, "1w" to 10080L)
+        const val ALL = "all"                    // the whole world, as far back as the journal goes
+        const val CONFIRM_SECONDS = 15
+        val TIMES = linkedMapOf("10m" to 10L, "1h" to 60L, "1d" to 1440L, "1w" to 10080L, ALL to KEEP_DAYS * 1440L)
         const val DEFAULT = "1h"
     }
 
@@ -50,6 +55,7 @@ class Rewind(private val plugin: JavaPlugin) : Listener {
     private val journal = ArrayList<Entry>()
     private val file = File(plugin.dataFolder, "rewind.txt")
     private var dirty = false
+    private val asked = HashMap<java.util.UUID, Long>()        // who was told how much "all" is, and until when a cast more confirms it
 
     init {
         load()
@@ -102,22 +108,33 @@ class Rewind(private val plugin: JavaPlugin) : Listener {
         val minutes = TIMES[time] ?: TIMES[DEFAULT]!!
         val hit = p.rayTraceBlocks(96.0, FluidCollisionMode.NEVER)?.hitBlock?.location ?: p.location
         val w = p.world
-        val r = radius.coerceIn(3, 64)
+        val all = time == ALL
+        val r = if (all) Int.MAX_VALUE else radius.coerceIn(3, 64)
         val since = System.currentTimeMillis() - minutes * 60_000L
         // per block: what it was before the first change in the time, and what the wand made it last
         val first = HashMap<Long, Entry>()
         val last = HashMap<Long, Entry>()
         val used = ArrayList<Entry>()
         for (e in journal) {
-            if (e.time < since || e.world != w.name || abs(e.x - hit.blockX) > r || abs(e.z - hit.blockZ) > r) continue
+            if (e.time < since || e.world != w.name || (!all && (abs(e.x - hit.blockX) > r || abs(e.z - hit.blockZ) > r))) continue
             val k = (e.x.toLong() shl 38) or ((e.z.toLong() and 0x3FFFFFF) shl 12) or (e.y.toLong() and 0xFFF)
             if (k !in first) first[k] = e
             last[k] = e
             used += e
         }
         if (first.isEmpty()) {
-            p.sendActionBar(Component.text("The wand has changed nothing here in the last ${label(time)}", NamedTextColor.RED))
+            p.sendActionBar(Component.text(if (all) "The wand has changed nothing in this world that I remember" else "The wand has changed nothing here in the last ${label(time)}", NamedTextColor.RED))
             return null
+        }
+        if (all) {                                                            // a whole world: say how much first
+            val now = System.currentTimeMillis()
+            if ((asked.remove(p.uniqueId) ?: 0L) < now) {
+                asked[p.uniqueId] = now + CONFIRM_SECONDS * 1000L
+                val days = ((now - used.minOf { it.time }) / 86_400_000L).toInt()
+                p.sendMessage(Component.text("Rewind all: ${first.size} blocks the wand has changed in ${w.name}, the oldest ${if (days == 0) "from today" else "$days days ago"}, " +
+                    "go back to how they were. What is built by hand stays. Cast again within $CONFIRM_SECONDS seconds to do it.", NamedTextColor.GOLD))
+                return null
+            }
         }
         val undo = ArrayList<Array<Any>>()
         var skipped = 0
@@ -147,7 +164,7 @@ class Rewind(private val plugin: JavaPlugin) : Listener {
         }, 1L, 1L)
         w.playSound(hit, Sound.BLOCK_BEACON_DEACTIVATE, 1.5f, 0.6f)
         w.playSound(hit, Sound.ITEM_TRIDENT_RETURN, 1.5f, 0.5f)
-        p.sendActionBar(Component.text("Time turns back: ${undo.size} blocks as they were ${label(time)} ago" +
+        p.sendActionBar(Component.text("Time turns back: ${undo.size} blocks as they were ${if (all) "before the wand touched them" else "${label(time)} ago"}" +
             (if (skipped > 0) ", $skipped changed by hand since are left" else "") + ". /wand undo puts it back.", NamedTextColor.GOLD))
         return undo
     }

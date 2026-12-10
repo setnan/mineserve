@@ -11,6 +11,7 @@ object WandSpells {
         "sow" to "Sows 5×5 with seeds from your inventory",
         "friendly" to "Turns a monster into a friendly animal",
         "hostile" to "Turns an animal into a monster",
+        "morph" to "The mob you point at becomes the mob you choose, friendly or monster; it keeps its name and size, and a pet stays your pet (/wa morph <mob>)",
         "variant" to "Next look of the animal you point at: sheep colour, cat, wolf, horse, parrot, frog, axolotl, cow, pig, chicken …",
         "gold" to "Turns a chicken into a Golden Chicken (lays golden eggs)",
         "zombify" to "Villager <-> zombie villager (cured by you = cheap trades), piglin <-> zombified piglin, hoglin <-> zoglin, horse <-> zombie horse, zombie -> villager",
@@ -62,7 +63,9 @@ object WandSpells {
         "bridge" to "Stand at the edge and point at the other side: an arched bridge with railing and lanterns (/wa bridge <stone|wood>)",
         "split" to "Point at a mountain: a narrow path right through it. Point at water: it parts for 10 s so you can walk across",
         "storm" to "Lightning where you point and a short storm around it (/wa radius <n>)",
-        "aurora" to "Northern lights over you for two minutes",
+        "weather" to "The weather of the whole world: clear, rain or thunder (/wa weather <kind>). It snows instead of rains where it is cold",
+        "foodrain" to "It rains the food you choose where you point, or over you: real food to pick up and eat (/wa foodrain <food>)",
+        "aurora" to "The real northern lights every night in this world, whatever the biome (cast again to turn them off). Needs the Complementary shaders with Aurora Condition on Full Moon or Snowy Biome",
         "stairs" to "Point at a mountainside: a staircase cut up into it, with torches",
         "roof" to "Point at the wall of a house: a gable roof of stairs of the same wood or stone, with overhang and gable ends",
         "path" to "Point far away: a path from you to there that follows the land, with steps, plank bridges and lanterns",
@@ -75,7 +78,7 @@ object WandSpells {
         "meadow" to "Flowers, tall grass and beehives with bees (/wa radius <n>)",
         "gravity" to "Everything natural where you point falls like sand: mountains slide down. No undo (/wa radius <n>)",
         "antigravity" to "The ground where you point comes loose and rises slowly, and stays floating; mobs float up with it (/wa radius <n>)",
-        "rewind" to "Turns time back where you point: all the wand changed there in the last hour (/wa rewind 10m|1h|1d|1w, /wa radius <n>) goes back to how it was",
+        "rewind" to "Turns time back where you point: all the wand changed there in the last hour (/wa rewind 10m|1h|1d|1w, /wa radius <n>) goes back to how it was. /wa rewind all: everything the wand changed in this world",
         "time" to "A hundred years go by: crops ripe, saplings trees, bricks weathered, young animals grown (/wa radius <n>)",
         "glow" to "Soft invisible lights on the ground where you point (/wa radius <n>); unglow puts them out",
         "unglow" to "Puts out the invisible lights where you point (/wa radius <n>)",
@@ -109,7 +112,7 @@ object WandSpells {
     )
 
     /** Spells cast at a mob: pointed at the Lion of Haven they do nothing. */
-    val AT_SOMETHING: Set<String> = setOf("friendly", "hostile", "outfit", "big", "small", "lift", "fetch", "freeze",
+    val AT_SOMETHING: Set<String> = setOf("friendly", "hostile", "morph", "outfit", "big", "small", "lift", "fetch", "freeze",
         "disarm", "duplicate", "variant", "gold", "zombify", "tame", "ally", "pet", "ride", "possess", "apport", "statue", "skin",
         "pinata", "element", "egg", "item", "tree", "land")
 

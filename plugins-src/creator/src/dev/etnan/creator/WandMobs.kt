@@ -34,7 +34,7 @@ import org.bukkit.plugin.java.JavaPlugin
 import org.bukkit.util.Vector
 
 /**
- * Magic Wand spells that change mobs: variant, gold, zombify, tame, ally, pet, ride, and the health that goes with
+ * Magic Wand spells that change mobs: variant, gold, zombify, morph, tame, ally, pet, ride, and the health that goes with
  * big/small. Called from Wand.cast with the mob the player points at.
  *
  * ally  fights for you for 60 s (never hurts players)
@@ -45,6 +45,21 @@ import org.bukkit.util.Vector
 class WandMobs(private val plugin: JavaPlugin) : Listener {
     companion object {
         const val ALLY_SECS = 60
+        const val DEFAULT_MORPH = "pig"
+
+        /** Too strong for the wand: they are not changed, and nothing is changed into them. */
+        private val BOSSES = setOf(EntityType.ENDER_DRAGON, EntityType.WITHER, EntityType.WARDEN, EntityType.ELDER_GUARDIAN)
+
+        private fun evil(type: EntityType): Boolean = type.entityClass?.let { Enemy::class.java.isAssignableFrom(it) } == true
+
+        /** What the morph spell can make, name -> type: the friendly ones first, then the monsters, each from a to z. */
+        val MORPHS: Map<String, EntityType> = EntityType.entries
+            .filter { it !in BOSSES && it.isSpawnable && it.entityClass?.let { c -> Mob::class.java.isAssignableFrom(c) } == true }
+            .sortedWith(compareBy<EntityType> { evil(it) }.thenBy { it.key.key })
+            .associateTo(LinkedHashMap()) { it.key.key to it }
+
+        /** True when the morph spell makes a monster of this name. */
+        fun evilMorph(name: String): Boolean = MORPHS[name]?.let { evil(it) } == true
 
         private val VILLAGER_TYPES = listOf(Villager.Type.PLAINS, Villager.Type.DESERT, Villager.Type.JUNGLE,
             Villager.Type.SAVANNA, Villager.Type.SNOW, Villager.Type.SWAMP, Villager.Type.TAIGA)
@@ -97,6 +112,8 @@ class WandMobs(private val plugin: JavaPlugin) : Listener {
     private val helperKey = NamespacedKey(plugin, "helper_owner")
     private val sizeKey = NamespacedKey(plugin, "wand_size")
     private val stayKey = NamespacedKey(plugin, "pet_stay")
+    private val crownedKey = NamespacedKey(plugin, "crowned_pig")
+    private val roleKey = NamespacedKey(plugin, "haven_role")
     private val allies = HashMap<UUID, Pair<UUID, Long>>()          // mob -> (owner, until millis)
     private val pets = HashSet<UUID>()                              // loaded mobs with the pet_owner tag
     private val rides = HashMap<UUID, Ride>()                       // player -> the mob, and how it was before
@@ -214,6 +231,50 @@ class WandMobs(private val plugin: JavaPlugin) : Listener {
         out.world.playSound(out.location, Sound.ENTITY_ZOMBIE_VILLAGER_CONVERTED, 1f, 1f)
         puff(out, Particle.WITCH)
         bar(p, "It became a " + nice(out.type), true)
+        return true
+    }
+
+    // --- morph -----------------------------------------------------------------------------------------
+
+    /** The mob becomes the kind of mob chosen, friendly or not. It keeps its name, its age, its size and its owner. */
+    fun morph(p: Player, t: LivingEntity, kind: String): Boolean {
+        val type = MORPHS[kind] ?: run { bar(p, "Choose a mob first: /wa morph <mob>", false); return false }
+        val pdc = t.persistentDataContainer
+        if (t !is Mob || isHelper(t) || pdc.has(crownedKey) || pdc.has(roleKey)) { bar(p, "The wand cannot change that one", false); return false }
+        if (t.type in BOSSES) { bar(p, "Bosses are too strong for the wand", false); return false }
+        if (t.type == type) { bar(p, "It is a " + nice(type) + " already", false); return false }
+        val owner = petOwner(t)
+        if (owner != null && owner != p.uniqueId) { bar(p, "That is " + Bukkit.getOfflinePlayer(owner).name + "'s pet", false); return false }
+        val tamed = t is Tameable && t.isTamed
+        if (tamed && (t as Tameable).ownerUniqueId != p.uniqueId) { bar(p, "That is someone else's animal", false); return false }
+        if (evil(type) && p.world.name.lowercase(Locale.ROOT).endsWith("_haven")) { bar(p, "Nothing turns evil in Haven", false); return false }
+        val n = try {
+            t.world.spawnEntity(t.location, type) as Mob
+        } catch (e: RuntimeException) {
+            bar(p, "No " + nice(type) + " can be made here", false); return false
+        }
+        n.customName(t.customName())
+        n.isCustomNameVisible = t.isCustomNameVisible
+        if (t is Ageable && n is Ageable) { if (t.isAdult) n.setAdult() else n.setBaby() }
+        n.isPersistent = true
+        if (n is Piglin) n.isImmuneToZombification = true            // or it turns into something else again at once
+        if (n is Hoglin) n.isImmuneToZombification = true
+        val scale = t.getAttribute(Attribute.SCALE)?.baseValue ?: 1.0
+        if (Math.abs(scale - 1.0) > 0.01) n.getAttribute(Attribute.SCALE)?.let { it.baseValue = scale; sizeHealth(n, scale) }
+        if (tamed && n is Tameable) n.owner = p
+        if (owner != null) {                                           // still your pet, whatever it looks like
+            n.persistentDataContainer.set(petKey, PersistentDataType.STRING, owner.toString())
+            if (staying(t)) n.persistentDataContainer.set(stayKey, PersistentDataType.BYTE, 1)
+            n.removeWhenFarAway = false
+            pets.add(n.uniqueId)
+        }
+        val was = nice(t.type)
+        t.eject()
+        t.remove()
+        n.world.playSound(n.location, Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 1f, if (evil(type)) 0.7f else 1.3f)
+        puff(n, Particle.WITCH)
+        puff(n, if (evil(type)) Particle.ANGRY_VILLAGER else Particle.HEART)
+        bar(p, "The $was became a " + nice(type), true)
         return true
     }
 

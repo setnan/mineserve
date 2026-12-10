@@ -85,9 +85,9 @@ class SpellMenu(
             Sub("Friends", Material.BONE, listOf("friendly", "hostile", "tame", "pet", "ally", "guardian", "ride", "herd")),
             Sub("Fun", Material.FIREWORK_STAR, listOf("scare", "dance", "conga", "bounce", "pinata")),
             Sub("Control", Material.LEAD, listOf("fetch", "apport", "lift", "freeze", "disarm", "possess")),
-            Sub("Looks", Material.LEATHER_CHESTPLATE, listOf("skin", "outfit", "variant", "gold", "zombify")),
+            Sub("Looks", Material.LEATHER_CHESTPLATE, listOf("skin", "outfit", "variant", "gold")),
             Sub("Size", Material.SLIME_BALL, listOf("big", "small", "normal")),
-            Sub("Turn into", Material.ARMOR_STAND, listOf("statue", "element", "egg", "item", "tree", "land")))),
+            Sub("Turn into", Material.ARMOR_STAND, listOf("morph", "zombify", "statue", "element", "egg", "item", "tree", "land")))),
         Group("Land", Material.GRASS_BLOCK, NamedTextColor.DARK_GREEN, "Shape the ground", listOf(
             Sub("Shape", Material.PISTON, listOf("flatten", "raise", "lower", "split", "erode")),
             Sub("Landforms", Material.MAGMA_BLOCK, listOf("canyon", "cave", "crater", "river", "island", "volcano", "ore")),
@@ -97,7 +97,7 @@ class SpellMenu(
             Sub("Plants", Material.BONE_MEAL, listOf("grow", "forest", "meadow", "reef")),
             Sub("Climate", Material.FILLED_MAP, listOf("biome", "season", "warm", "cold")),
             Sub("Water and fire", Material.WATER_BUCKET, listOf("water", "drain", "flood", "waterfall", "fire")),
-            Sub("Sky", Material.LIGHTNING_ROD, listOf("day", "storm", "aurora")))),
+            Sub("Sky", Material.LIGHTNING_ROD, listOf("day", "weather", "storm", "aurora", "foodrain")))),
         Group("You", Material.ELYTRA, NamedTextColor.AQUA, "Travel, guard yourself and see", listOf(
             Sub("Travel", Material.ENDER_PEARL, listOf("soar", "blink", "home", "rift")),
             Sub("Guard and see", Material.SPYGLASS, listOf("shield", "invisible", "radar", "reveal")))),
@@ -113,7 +113,7 @@ class SpellMenu(
         "freeze" to Material.ICE, "disarm" to Material.STICK, "big" to Material.SLIME_BALL, "small" to Material.GLASS_BOTTLE,
         "outfit" to Material.LEATHER_CHESTPLATE, "variant" to Material.PAINTING, "gold" to Material.GOLD_INGOT, "zombify" to Material.ZOMBIE_HEAD,
         "possess" to Material.CARVED_PUMPKIN, "statue" to Material.CHISELED_STONE_BRICKS, "element" to Material.BLAZE_POWDER, "egg" to Material.EGG,
-        "item" to Material.DIAMOND, "tree" to Material.OAK_LOG, "land" to Material.DIRT, "flatten" to Material.SMOOTH_STONE_SLAB,
+        "morph" to Material.PIG_SPAWN_EGG, "foodrain" to Material.COOKIE, "weather" to Material.WATER_BUCKET, "item" to Material.DIAMOND, "tree" to Material.OAK_LOG, "land" to Material.DIRT, "flatten" to Material.SMOOTH_STONE_SLAB,
         "raise" to Material.PISTON, "lower" to Material.STICKY_PISTON, "canyon" to Material.RED_SANDSTONE, "cave" to Material.POINTED_DRIPSTONE,
         "crater" to Material.FIRE_CHARGE, "river" to Material.KELP, "split" to Material.SHEARS, "island" to Material.MOSS_BLOCK,
         "volcano" to Material.MAGMA_BLOCK, "gravity" to Material.ANVIL, "antigravity" to Material.PHANTOM_MEMBRANE, "ore" to Material.DIAMOND_ORE,
@@ -238,20 +238,30 @@ class SpellMenu(
         val g = gs.getOrNull(idx) ?: return openMain(p)
         val desc = spells()
         val cur = current(p)
-        val rows = g.subs.flatMap { s -> s.spells.chunked(8).mapIndexed { j, c -> (if (j == 0) s else null) to c } }.take(5)
+        // One part per row. When that makes more rows than the chest has (five and the bottom row), short parts share a row.
+        val rows = ArrayList<MutableList<Pair<Sub?, List<String>>>>()
+        for (s in g.subs) s.spells.chunked(8).forEachIndexed { j, c -> rows.add(mutableListOf((if (j == 0) s else null) to c)) }
+        var i = 1
+        while (rows.size > 5 && i < rows.size) {
+            if (rows[i].size == 1 && rows[i - 1].sumOf { it.second.size + 1 } + rows[i][0].second.size + 1 <= 9) rows[i - 1].addAll(rows.removeAt(i)) else i++
+        }
+        while (rows.size > 5) rows.removeAt(rows.size - 1)
         val page = Page(idx)
         page.inv = Bukkit.createInventory(page, (rows.size + 1) * 9, Component.text("Magic Wand – ${g.name}"))
         for ((r, row) in rows.withIndex()) {
-            val (s, chunk) = row
+          var at = r * 9
+          for ((s, chunk) in row) {
             if (s != null) {
-                page.inv.setItem(r * 9, item(s.icon, Component.text(s.name, g.color).decoration(TextDecoration.BOLD, true),
+                page.inv.setItem(at, item(s.icon, Component.text(s.name, g.color).decoration(TextDecoration.BOLD, true),
                     listOf(Component.text("${s.spells.size} spells →", NamedTextColor.GRAY), Component.text("Click: only these, with what they do", NamedTextColor.AQUA))))
-                page.slots[r * 9] = "<sub>$idx:${g.subs.indexOf(s)}"
+                page.slots[at] = "<sub>$idx:${g.subs.indexOf(s)}"
             }
             for ((j, sp) in chunk.withIndex()) {
-                page.inv.setItem(r * 9 + 1 + j, spellItem(p, sp, desc, cur, NamedTextColor.WHITE, s?.icon ?: g.icon, emptyList()))
-                page.slots[r * 9 + 1 + j] = sp
+                page.inv.setItem(at + 1 + j, spellItem(p, sp, desc, cur, NamedTextColor.WHITE, s?.icon ?: g.icon, emptyList()))
+                page.slots[at + 1 + j] = sp
             }
+            at += chunk.size + 1
+          }
         }
         val base = rows.size * 9
         page.inv.setItem(base, item(Material.ARROW, Component.text("◀ Back", NamedTextColor.YELLOW), emptyList()))
@@ -346,6 +356,8 @@ class SpellMenu(
         if (spell == "radius" || words[0] == "radius") return Material.SLIME_BALL to (num ?: 1).coerceIn(1, 64)
         val amount = (num ?: 1).coerceIn(1, 64)
         if (spell == "skin") return Material.PLAYER_HEAD to 1
+        if (spell == "morph")                                         // before the items: "chicken" and "cod" are food too
+            return (Material.matchMaterial(v + "_spawn_egg") ?: if (WandMobs.evilMorph(v)) Material.ZOMBIE_HEAD else Material.EGG) to 1
         Material.matchMaterial(v)?.let { if (it.isItem && !it.isAir) return it to amount }
         val m: Material = when (spell) {
             "tree" -> when (v) {
@@ -372,6 +384,7 @@ class SpellMenu(
             "season" -> if (v == "winter") Material.SNOWBALL else Material.POPPY
             "bridge" -> if (v == "wood") Material.SPRUCE_PLANKS else Material.STONE_BRICKS
             "waterfall" -> if (v == "lava") Material.LAVA_BUCKET else Material.WATER_BUCKET
+            "weather" -> when (v) { "clear" -> Material.SUNFLOWER; "rain" -> Material.WATER_BUCKET; else -> Material.LIGHTNING_ROD }
             "light" -> if (v == "on") Material.LANTERN else Material.BLACK_DYE
             "apport" -> Material.ENDER_PEARL
             "rewind" -> Material.CLOCK

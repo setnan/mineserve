@@ -45,12 +45,14 @@ class Wand(private val plugin: JavaPlugin) : Listener {
     private val nature = WandNature()
     private val wand = WandItem(plugin, nature)
     private val clones = Clones(plugin)
-    private val possession = Possession(plugin)
+    val possession = Possession(plugin)                              // also used by the crowned pig in Haven
     private val apport = Apport(plugin)
     private val rift = Rift(plugin)
     private val rewinder = Rewind(plugin)
     private val soar = Soar(plugin) { wand.holds(it) }
     private val mobs = WandMobs(plugin)
+    private val foodRain = FoodRain(plugin)
+    private val northernLights = NorthernLights(plugin)
     private val statue = Statue(plugin, mobs::petLoaded)
     private val mobEgg = MobEgg(plugin, mobs::petLoaded)
     private val transform = Transform(plugin, mobs::petLoaded)
@@ -290,6 +292,7 @@ class Wand(private val plugin: JavaPlugin) : Listener {
         if (mode == "fire" && p.world.name.lowercase(Locale.ROOT).endsWith("_haven")) return no(p, "No fire in Haven")
         if ((mode == "biome" || mode == "grow") && (LavaRise.isLava(p.world) || WinterGame.isWinter(p.world)))
             return no(p, "Nature does not listen to the wand here")
+        if (mode == "foodrain" && (LavaRise.isLava(p.world) || WinterGame.isWinter(p.world))) return no(p, "No food falls from the sky here")
         val radius = wand.radius(p)
         return when (mode) {
             "biome" -> changed(p, nature.changeBiome(p, nature.biome(wand.biomeOf(p.inventory.itemInMainHand.itemMeta)) ?: return false))
@@ -315,6 +318,11 @@ class Wand(private val plugin: JavaPlugin) : Listener {
             "water", "fire" -> charms.pour(p, mode == "water")
             "repair" -> charms.repair(p)
             "day" -> charms.day(p)
+            "weather" -> charms.weather(p, wand.text(p, wand.weatherKey, WandCharms.DEFAULT_WEATHER))
+            "aurora" -> northernLights.toggle(p)
+            "foodrain" -> foodRain.cast(p, wand.text(p, wand.foodKey, FoodRain.DEFAULT))
+            "morph" -> mobs.morph(p, aim.living(p, 32.0, false) ?: return no(p, "Point at a mob", NamedTextColor.RED),
+                wand.text(p, wand.morphKey, WandMobs.DEFAULT_MORPH))
             "variant", "gold", "zombify", "tame", "ally", "pet", "ride" -> {
                 val t = aim.living(p, 32.0, false) ?: return no(p, "Point at a mob", NamedTextColor.RED)
                 when (mode) {
@@ -402,6 +410,7 @@ class Wand(private val plugin: JavaPlugin) : Listener {
 
     fun shutdown() {
         clones.shutdown()
+        northernLights.shutdown()
         mobSkin.shutdown()
         rewinder.save()
         mobFun.shutdown()
@@ -414,7 +423,7 @@ class Wand(private val plugin: JavaPlugin) : Listener {
     companion object {
         private val TERRAIN = setOf("flatten", "canyon", "cave", "crater", "river", "island", "volcano", "erode", "season", "ore", "raise",
             "lower", "bridge", "split")
-        private val WONDERS = setOf("storm", "aurora", "stairs", "forest", "garden", "reef", "meadow", "gravity", "antigravity", "time", "glow",
+        private val WONDERS = setOf("storm", "stairs", "forest", "garden", "reef", "meadow", "gravity", "antigravity", "time", "glow",
             "unglow", "herd", "warm", "cold", "roof", "path", "harvest", "cozy")
 
         /** Lower-case ASCII form of a name, used for model strings and command matching. */

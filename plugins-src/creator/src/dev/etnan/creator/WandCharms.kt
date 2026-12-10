@@ -269,7 +269,37 @@ class WandCharms(private val plugin: JavaPlugin, private val aim: WandAim, priva
         return true
     }
 
+    /** The weather of p's world: clear, rain or thunder, for ten minutes (a day when clear) before it goes its own way again. */
+    fun weather(p: Player, kind: String): Boolean {
+        val w = p.world
+        if (w.environment != World.Environment.NORMAL) return say(p, "There is no weather here", NamedTextColor.GRAY)
+        if (w.name.lowercase(Locale.ROOT).endsWith("_haven")) return say(p, "The weather of Haven is always fair", NamedTextColor.GOLD)
+        if (WinterGame.isWinter(w)) return say(p, "The seasons decide the weather here", NamedTextColor.GRAY)
+        if (kind !in WEATHERS) return say(p, "Choose the weather first: /wa weather <" + WEATHERS.joinToString("|") + ">")
+        val now = if (!w.hasStorm()) "clear" else if (w.isThundering) "thunder" else "rain"
+        if (now == kind) return say(p, "It is $kind already", NamedTextColor.GRAY)
+        if (kind == "clear") {
+            w.setStorm(false)
+            w.isThundering = false
+            w.clearWeatherDuration = 24000
+        } else {
+            w.setStorm(true)
+            w.isThundering = kind == "thunder"
+            w.weatherDuration = WEATHER_TICKS
+            w.thunderDuration = WEATHER_TICKS
+            w.clearWeatherDuration = 0
+        }
+        w.playSound(p.location, if (kind == "thunder") Sound.ENTITY_LIGHTNING_BOLT_THUNDER else if (kind == "rain") Sound.WEATHER_RAIN else Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1f)
+        Bukkit.broadcast(Component.text("${p.name} conjured up " + (if (kind == "clear") "clear skies" else kind) + " in ${w.name}.",
+            if (kind == "clear") NamedTextColor.GOLD else NamedTextColor.BLUE))
+        return true
+    }
+
     companion object {
+        val WEATHERS = listOf("clear", "rain", "thunder")
+        const val DEFAULT_WEATHER = "rain"
+        private const val WEATHER_TICKS = 12000
+
         private val OUTFITS = listOf(Villager.Type.PLAINS, Villager.Type.DESERT, Villager.Type.JUNGLE, Villager.Type.SAVANNA,
             Villager.Type.SNOW, Villager.Type.SWAMP, Villager.Type.TAIGA)
         private val OUTFIT_NAMES = listOf("plains", "desert", "jungle", "savanna", "snow", "swamp", "taiga")

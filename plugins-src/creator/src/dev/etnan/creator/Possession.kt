@@ -53,7 +53,7 @@ import java.util.UUID
  *    with the health you had when you took it over.
  *  - It ends by itself when you leave the world, log out or the server stops. Not in pure worlds, lava or winter.
  *
- * Not for players, helpers, the Lion, angels, builders, the Ender Dragon or the Wither, or another player's pet.
+ * Not for players, helpers, the Lion, the crowned pig, angels, builders, the Ender Dragon or the Wither, or another player's pet.
  */
 class Possession(private val plugin: JavaPlugin) : Listener {
 
@@ -80,13 +80,13 @@ class Possession(private val plugin: JavaPlugin) : Listener {
 
     private fun bar(p: Player, text: String, ok: Boolean) = p.sendActionBar(Component.text(text, if (ok) NamedTextColor.GOLD else NamedTextColor.RED))
 
-    /** Takes over t. False (with a message) when it cannot be taken. */
-    fun possess(p: Player, t: LivingEntity?): Boolean {
+    /** Takes over t. False (with a message) when it cannot be taken. quiet: the caller tells the player what happened. */
+    fun possess(p: Player, t: LivingEntity?, quiet: Boolean = false): Boolean {
         if (!allowedIn(p)) { bar(p, "No possessing here", false); return false }
         val m = t as? Mob
         val pdc = t?.persistentDataContainer
         if (m == null || m is EnderDragon || m is Wither || isBody(m)
-            || pdc!!.has(NamespacedKey(plugin, "helper_owner")) || pdc.has(NamespacedKey(plugin, "the_lion"))
+            || pdc!!.has(NamespacedKey(plugin, "helper_owner")) || pdc.has(NamespacedKey(plugin, "the_lion")) || pdc.has(NamespacedKey(plugin, "crowned_pig"))
             || pdc.get(NamespacedKey(plugin, "haven_role"), PersistentDataType.STRING) != null) {
             bar(p, "Point at a mob you can take over", false); return false
         }
@@ -110,7 +110,7 @@ class Possession(private val plugin: JavaPlugin) : Listener {
         p.hideEntity(plugin, m)
         for (o in Bukkit.getOnlinePlayers()) if (o != p) o.hidePlayer(plugin, p)
         p.playSound(p.location, Sound.ENTITY_EVOKER_PREPARE_WOLOLO, 0.8f, 1.2f)
-        bar(p, "You are the ${m.type.name.lowercase().replace('_', ' ')} now. Cast possess again to leave it.", true)
+        if (!quiet) bar(p, "You are the ${m.type.name.lowercase().replace('_', ' ')} now. Cast possess again to leave it.", true)
         return true
     }
 

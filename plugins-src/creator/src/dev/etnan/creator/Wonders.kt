@@ -52,7 +52,6 @@ import kotlin.random.Random
  * it says otherwise. Not in the pure worlds, lava or winter.
  *
  *  storm    lightning strikes where you point, and a short local storm around it: rain, clouds, more bolts (no undo)
- *  aurora   northern lights over you for two minutes, seen from far away (no undo)
  *  stairs   point at a mountainside: a staircase cut up into it, 3 wide, with torches, out on the top
  *  forest   a whole forest fit for the biome (radius x 2): trees of all sizes, ferns, grass, mushrooms, berries
  *  garden   a fenced garden at the ground you point at: rows of wheat, carrots, potatoes and beetroot on wet farmland,
@@ -75,7 +74,7 @@ import kotlin.random.Random
 class Wonders(private val plugin: JavaPlugin, private val terrain: Terrain) {
 
     companion object {
-        val SPELLS = listOf("storm", "aurora", "stairs", "forest", "garden", "reef", "meadow", "gravity", "antigravity", "time", "glow", "unglow", "herd", "warm", "cold", "roof", "path", "harvest", "cozy")
+        val SPELLS = listOf("storm", "stairs", "forest", "garden", "reef", "meadow", "gravity", "antigravity", "time", "glow", "unglow", "herd", "warm", "cold", "roof", "path", "harvest", "cozy")
         val SIZED = setOf("antigravity", "storm", "forest", "garden", "reef", "meadow", "gravity", "time", "glow", "unglow", "warm", "cold", "harvest", "cozy", "pocket", "rewind")   // pocket: cast in Wand (Pocket.kt), here for its radius
         private val WARM = mapOf("snowy_plains" to "plains", "snowy_taiga" to "taiga", "snowy_slopes" to "meadow", "frozen_peaks" to "stony_peaks",
             "jagged_peaks" to "stony_peaks", "grove" to "taiga", "ice_spikes" to "plains", "frozen_river" to "river", "frozen_ocean" to "ocean",
@@ -109,7 +108,6 @@ class Wonders(private val plugin: JavaPlugin, private val terrain: Terrain) {
         val r = radius.coerceIn(3, 24)
         return when (spell) {
             "storm" -> storm(p, r)
-            "aurora" -> aurora(p)
             "stairs" -> stairs(p)
             "forest" -> forest(p, r)
             "garden" -> garden(p, r)
@@ -154,34 +152,6 @@ class Wonders(private val plugin: JavaPlugin, private val terrain: Terrain) {
             if (t % 10 == 0) w.playSound(at, Sound.WEATHER_RAIN, 1.5f, 0.8f)
         }, 2L, 2L)
         bar(p, "A storm breaks loose!", true)
-        return emptyList()
-    }
-
-    private fun aurora(p: Player): List<Array<Any>> {
-        val w = p.world
-        val c = p.location.clone()
-        val y = minOf(w.maxHeight - 8.0, c.y + 40)
-        val bands = listOf(Color.fromRGB(0x40FF90), Color.fromRGB(0x30E0D0), Color.fromRGB(0xB060FF))
-        var t = 0
-        Bukkit.getScheduler().runTaskTimer(plugin, { task ->
-            t += 3
-            if (t > 120 * 20) { task.cancel(); return@runTaskTimer }
-            for ((i, col) in bands.withIndex()) {
-                val dust = Particle.DustOptions(col, 3.5f)
-                var x = -64.0
-                while (x <= 64) {
-                    val z = 20 * sin(x / 22 + t * 0.03 + i * 1.7) + i * 8 - 8
-                    val h = 4 + 6 * (0.5 + 0.5 * sin(x / 9 + t * 0.05 + i))
-                    for (k in 0 until 3) {
-                        val yy = y + i * 3 + rnd.nextDouble(0.0, h)
-                        w.spawnParticle(Particle.DUST, c.x + x, yy, c.z + z, 1, 0.0, 0.0, 0.0, 0.0, dust, true)
-                    }
-                    x += 1.8
-                }
-            }
-        }, 1L, 3L)
-        w.playSound(c, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1.5f, 0.5f)
-        bar(p, "Northern lights over you for two minutes. Look up!", true)
         return emptyList()
     }
 

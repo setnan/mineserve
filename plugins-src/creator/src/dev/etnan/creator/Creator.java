@@ -99,6 +99,7 @@ public final class Creator extends JavaPlugin implements Listener {
     private Teleportals teleportals;
     private HavenCreatures havenCreatures;
     private TheLion theLion;
+    private CrownedPig crownedPig;
     private Skins skins;
     private PureGuard pure;
     private XrayGoggles xray;
@@ -166,11 +167,12 @@ public final class Creator extends JavaPlugin implements Listener {
         var havenWorld = new HavenWorld(havenItems, havenMagic, havenCreatures);
         var havenWorlds = new HavenWorlds();
         theLion = new TheLion(havenMagic, havenWorld, helper);
+        crownedPig = new CrownedPig(wand.getPossession());
         new HavenMusic(havenWorld);
         var oneBlock = new OneBlockWorlds(this);                           // worlds with one block in an empty sky: see OneBlock.kt
         var winter = new WinterWorlds(this);                               // self-sufficient before the winter: see Winter.kt
         var lava = new LavaWorlds(this);                                   // rising lava, a round game: see LavaRise.kt
-        for (Listener l : new Listener[] { havenItems, havenArmor, havenMagic, havenCreatures, havenWorld, havenWorlds, theLion, havenFruit, havenCarpet, teleportals, new WorldNames(), oneBlock, lava, winter })
+        for (Listener l : new Listener[] { havenItems, havenArmor, havenMagic, havenCreatures, havenWorld, havenWorlds, theLion, crownedPig, havenFruit, havenCarpet, teleportals, new WorldNames(), oneBlock, lava, winter })
             getServer().getPluginManager().registerEvents(l, this);
         pure = new PureGuard(this);                                        // the worlds without cheats: see Pure.kt
         getServer().getPluginManager().registerEvents(pure, this);
@@ -265,6 +267,7 @@ public final class Creator extends JavaPlugin implements Listener {
         if (havenCarpet != null) havenCarpet.shutdown();
         if (teleportals != null) teleportals.shutdown();
         if (havenCreatures != null) havenCreatures.shutdown();
+        if (crownedPig != null) crownedPig.shutdown();
         if (theLion != null) theLion.shutdown();
         if (storage != null) storage.save();
         if (wand != null) wand.shutdown();

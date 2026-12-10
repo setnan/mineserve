@@ -144,8 +144,22 @@ class WandCommands(
                 pick(p, w, wand.statueKey, b, sub, "statues of " + b.replace('_', ' '))
             }
             "rewind" -> {
-                if (!Rewind.TIMES.containsKey(v)) return told(p, "Rewind: " + Rewind.TIMES.keys.joinToString(", ") + " (10 minutes, an hour, a day, a week)")
+                if (!Rewind.TIMES.containsKey(v)) return told(p, "Rewind: " + Rewind.TIMES.keys.joinToString(", ") + " (10 minutes, an hour, a day, a week, or everything in this world)")
                 pick(p, w, wand.rewindKey, v, sub, "rewind $v")
+            }
+            "weather" -> {
+                if (v !in WandCharms.WEATHERS) return told(p, "Weather: " + WandCharms.WEATHERS.joinToString(", "))
+                pick(p, w, wand.weatherKey, v, sub, "weather: $v")
+            }
+            "foodrain" -> {
+                val name = v.replace("minecraft:", "")
+                if (name !in FoodRain.FOODS) return told(p, "\"$typed\" is not something to eat. Press Tab for the list.")
+                pick(p, w, wand.foodKey, name, sub, "raining " + name.replace('_', ' '))
+            }
+            "morph" -> {
+                val name = v.replace("minecraft:", "")
+                if (name !in WandMobs.MORPHS) return told(p, "\"$typed\" is not a mob the wand can make. Press Tab for the list.")
+                pick(p, w, wand.morphKey, name, sub, "mobs into " + name.replace('_', ' ') + if (WandMobs.evilMorph(name)) " (a monster)" else "")
             }
             "rift" -> {
                 if (v !in Rift.PLACES) return told(p, "Rift to: " + Rift.PLACES.joinToString(", "))
@@ -207,6 +221,9 @@ class WandCommands(
             "land" -> return Landform.KINDS.matching()
             "item" -> return Transform.ITEMS.asSequence().filter { it.startsWith(q) }.take(200).toList()
             "tree" -> return Transform.TREES.matching()
+            "morph" -> return WandMobs.MORPHS.keys.matching()
+            "foodrain" -> return FoodRain.FOODS.keys.matching()
+            "weather" -> return WandCharms.WEATHERS.matching()
             "element" -> return Elementals.KINDS.matching()
             "skin" -> return mobSkin.names().filter { it.lowercase(Locale.ROOT).startsWith(q) }
             "statue" -> return (if (q.isEmpty()) Statue.SUGGESTED else Statue.BLOCKS).matching()
@@ -266,6 +283,9 @@ class WandCommands(
             "biome" -> each(nature.biomeNames(), if (held) wand.biomeOf(p.inventory.itemInMainHand.itemMeta) else "")
             "item" -> each(Transform.ITEMS, now(wand.itemKey, Transform.DEFAULT_ITEM))
             "tree" -> each(Transform.TREES, now(wand.treeKey, "auto"))
+            "weather" -> each(WandCharms.WEATHERS, now(wand.weatherKey, WandCharms.DEFAULT_WEATHER))
+            "foodrain" -> each(FoodRain.FOODS.keys, now(wand.foodKey, FoodRain.DEFAULT))
+            "morph" -> each(WandMobs.MORPHS.keys, now(wand.morphKey, WandMobs.DEFAULT_MORPH))
             "land" -> each(Landform.KINDS, now(wand.landKey, Landform.DEFAULT))
             "element" -> each(Elementals.KINDS, now(wand.elementKey, Elementals.DEFAULT))
             "rift" -> each(rift.places(p.world), now(wand.riftKey, "nether"))
