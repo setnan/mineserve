@@ -39,6 +39,17 @@ object Haven {
     fun isHaven(w: World?) = w != null && w.name.endsWith("_haven", ignoreCase = true)
 
     /** The world a nether, end or Haven belongs to: its name without _nether, _the_end or _haven. */
+    /**
+     * How many overworld blocks one block of this world is: the nether 8, Haven 16 (as its portals), the overworld 1.
+     * Null for the End, which has no place in the overworld.
+     */
+    fun blocksPerBlock(w: World): Double? = when {
+        isHaven(w) -> 16.0
+        w.environment == World.Environment.NETHER -> 8.0
+        w.environment == World.Environment.NORMAL -> 1.0
+        else -> null
+    }
+
     fun root(w: World) = w.name.removeSuffix("_nether").removeSuffix("_the_end").removeSuffix("_haven")
 
     /** The Haven of a world (or of its nether or end), or null if it has none. */

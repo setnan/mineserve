@@ -34,10 +34,10 @@ import kotlin.random.Random
  * The wand's rift spell: a window 2 wide and 3 high opens 3 blocks in front of you for [SECONDS] seconds, and whoever
  * walks through it (players and mobs) comes out in the chosen place of the same world family:
  *
- *   overworld   the world itself (from the nether at x8)
+ *   overworld   the world itself (from the nether at x8, from Haven at x16)
  *   nether      <world>_nether (at /8), on safe ground or a small obsidian ledge
  *   end         <world>_the_end, on the platform at 100 49 0 (made like Minecraft's own)
- *   haven       <world>_haven, on an island near the same spot, or a small quartz ledge
+ *   haven       <world>_haven (at /16, as the Haven portals), on an island near that spot, or a small quartz ledge
  *
  * The home spell opens the same kind of window (orange) for [HOME_SECONDS] s: every player through it comes out at
  * their own home in the world they are in: where most of the chests they placed in it stand (within 16 blocks),
@@ -237,12 +237,8 @@ class Rift(private val plugin: JavaPlugin) : org.bukkit.event.Listener {
 
     /** Where someone at [from] comes out in [to]. */
     private fun arrival(from: Location, to: World, place: String): Location? {
-        val fw = from.world
-        val factor = when {
-            place == "nether" && fw.environment != World.Environment.NETHER -> 1.0 / 8
-            fw.environment == World.Environment.NETHER && place != "nether" -> 8.0
-            else -> 1.0
-        }
+        // the same spot as the locator bar shows for someone there (FarWaypoints) and as the portals use
+        val factor = (Haven.blocksPerBlock(from.world) ?: 1.0) / (Haven.blocksPerBlock(to) ?: 1.0)
         val x = (from.x * factor).toInt().coerceIn(-29_000_000, 29_000_000)
         val z = (from.z * factor).toInt().coerceIn(-29_000_000, 29_000_000)
         return when (place) {
